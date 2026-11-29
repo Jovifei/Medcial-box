@@ -152,3 +152,46 @@ test("empty GPU output retains unextracted reason and never becomes recognized c
   assert.ok(result.warnings.some(w=>w.includes("未能识别说明书")));
   assert.ok(result.warnings.some(w=>w.includes("备用识别通道")));
 }));
+
+test("known cloud HTTP rejections never dispatch GPU when their diagnostic body fails", async t => {
+  for (const status of [400, 401, 403, 404, 422]) {
+    for (const failure of ["timeout", "connection"]) await configured({}, async () => {
+      let count = 0;
+      t.mock.method(globalThis, "fetch", async () => {
+        count++;
+        const error = failure === "timeout"
+          ? new globalThis.DOMException("synthetic diagnostic timeout", "TimeoutError")
+          : new globalThis.TypeError("synthetic diagnostic connection loss");
+        return new globalThis.Response(new globalThis.ReadableStream({ start(controller) { controller.error(error); } }), { status });
+      });
+      await assert.rejects(() => createDefaultMedicineRecognitionProvider().recognize(jpg, "image/jpeg", "leaflet"), error =>
+        error instanceof RecognitionUnavailableError && error.upstreamStatus === status &&
+        !["timeout", "provider_unavailable"].includes(error.reason));
+      assert.equal(count, 1, `${status}/${failure} must retain the rejection without any fallback`);
+    });
+  }
+});
+
+test("retryable cloud HTTP failures still reach GPU when their diagnostic body fails", async t => {
+  for (const status of [408, 429, 500, 504]) {
+    for (const failure of ["timeout", "connection"]) await configured({}, async () => {
+      let cloudCalls = 0;
+      let gpuCalls = 0;
+      t.mock.method(globalThis, "fetch", async url => {
+        if (!url.includes("/chat/completions")) {
+          gpuCalls++;
+          return gpu({ leaflet: { text: "Synthetic software fixture only" } });
+        }
+        cloudCalls++;
+        const error = failure === "timeout"
+          ? new globalThis.DOMException("synthetic diagnostic timeout", "TimeoutError")
+          : new globalThis.TypeError("synthetic diagnostic connection loss");
+        return new globalThis.Response(new globalThis.ReadableStream({ start(controller) { controller.error(error); } }), { status });
+      });
+      const result = await createDefaultMedicineRecognitionProvider().recognize(jpg, "image/jpeg", "leaflet");
+      assert.equal(result.requiresConfirmation, true);
+      assert.equal(cloudCalls, 2);
+      assert.equal(gpuCalls, 1);
+    });
+  }
+});

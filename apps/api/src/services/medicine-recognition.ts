@@ -56,9 +56,11 @@ async function upstreamFailure(response: Response): Promise<RecognitionUnavailab
     else if (typeof detail === "object" && detail !== null && "message" in detail && typeof detail.message === "string") diagnostic = detail.message;
   } catch (error) {
     // A failed HTTP response may itself time out while its diagnostic body streams.
-    // Preserve the transport classification; malformed or oversized diagnostic
-    // bodies alone fall back to HTTP status without exposing upstream text.
+    // Only retryable HTTP statuses may inherit a failed diagnostic transport.
+    // A known request/auth rejection must not be hidden by another provider.
+    const retryableStatus = response.status === 408 || response.status === 429 || response.status >= 500;
     if (error instanceof RecognitionUnavailableError &&
+        retryableStatus &&
         (error.reason === "timeout" || error.reason === "provider_unavailable")) {
       return new RecognitionUnavailableError(`vision provider returned ${response.status}`, error.reason, response.status);
     }
