@@ -506,16 +506,16 @@ void main() {
     tester,
   ) async {
     final h = FormHarness();
-    final now = TimeOfDay.now();
-    final time =
-        '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    const time = '09:00';
     h.plan = {
       ...h.plan,
       'timeSlots': [time],
     };
     final router = await mountForm(tester, h, edit: true);
     await tapText(tester, '添加');
-    await tapText(tester, 'OK');
+    Navigator.of(tester.element(find.byType(TimePickerDialog)))
+        .pop(const TimeOfDay(hour: 9, minute: 0));
+    await tester.pumpAndSettle();
     expect(find.text('时间点不能重复'), findsOneWidget);
     await tapText(tester, '保存修改');
     expect(h.writes.single['timeSlots'], [time]);
