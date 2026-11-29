@@ -149,6 +149,7 @@ void main() {
   for (final entry in <String, Object?>{
     'missing leaflet': {},
     'empty leaflet': {'leaflet': <String, dynamic>{}},
+    'GPU empty leaflet': {'leaflet': <String, dynamic>{}},
     'blank text': {
       'leaflet': {'text': '  '},
     },
@@ -203,8 +204,10 @@ void main() {
                     'draft': entry.value,
                     'warnings': [
                       '模型提醒',
-                      if (entry.key == 'empty leaflet')
+                      if (entry.key.contains('empty leaflet'))
                         '未能识别说明书文字，可重拍或手动填写。',
+                      if (entry.key == 'GPU empty leaflet')
+                        '云端暂不可用，已使用备用识别通道，仍需人工核对。',
                     ],
                     'requiresConfirmation': true,
                   }),

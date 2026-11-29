@@ -33,6 +33,9 @@ services:
       TOKENHUB_BASE_URL: ${TOKENHUB_BASE_URL:-https://tokenhub.tencentmaas.com/v1}
       TOKENHUB_MODEL: ${TOKENHUB_MODEL:-hy-vision-2.0-instruct}
       TOKENHUB_FALLBACK_MODEL: ${TOKENHUB_FALLBACK_MODEL:-hunyuan-t1-vision-20250916}
+      GPU_FALLBACK_ENABLED: ${GPU_FALLBACK_ENABLED:-false}
+      GPU_FALLBACK_BASE_URL: ${GPU_FALLBACK_BASE_URL:-}
+      GPU_FALLBACK_MODEL: ${GPU_FALLBACK_MODEL:-qwen3.5:4b}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3.5:0.8b}
       DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}

@@ -9,6 +9,8 @@ plugins {
 
 // Only an explicitly enabled loopback trial may keep the installed certificate.
 val localTrialSigning = providers.gradleProperty("medboxLocalTrialSigning").orNull == "true"
+val isolatedTrial = providers.gradleProperty("medboxIsolatedTrial").orNull == "true"
+check(!isolatedTrial || localTrialSigning) { "Isolated trial requires explicit loopback trial signing." }
 val trialDefines = (findProperty("dart-defines") as? String).orEmpty().split(",")
     .mapNotNull { runCatching { String(Base64.getDecoder().decode(it)) }.getOrNull() }
 if (localTrialSigning) {
@@ -34,6 +36,8 @@ android {
     defaultConfig {
         // Stable ID used by existing JF小药箱 installs; changing it requires an explicit migration/signing plan.
         applicationId = "com.joviluma.home_medicine_flutter"
+        manifestPlaceholders["medboxAppLabel"] = if (isolatedTrial) "JF小药箱 测试" else "JF小药箱"
+        manifestPlaceholders["medboxAllowCleartext"] = isolatedTrial.toString()
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -47,6 +51,9 @@ android {
     }
 
     buildTypes {
+        configureEach {
+            if (isolatedTrial) applicationIdSuffix = ".trial"
+        }
         release {
             // Deliberately do not fall back to the debug keystore.
             // CI may compile an unsigned optimized APK; distribution signing must be

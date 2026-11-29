@@ -56,9 +56,11 @@ async function upstreamFailure(response: Response): Promise<RecognitionUnavailab
     else if (typeof detail === "object" && detail !== null && "message" in detail && typeof detail.message === "string") diagnostic = detail.message;
   } catch (error) {
     // A failed HTTP response may itself time out while its diagnostic body streams.
-    // Preserve the transport classification; malformed or oversized diagnostic
-    // bodies alone fall back to HTTP status without exposing upstream text.
+    // Only retryable HTTP statuses may inherit a failed diagnostic transport.
+    // A known request/auth rejection must not be hidden by another provider.
+    const retryableStatus = response.status === 408 || response.status === 429 || response.status >= 500;
     if (error instanceof RecognitionUnavailableError &&
+        retryableStatus &&
         (error.reason === "timeout" || error.reason === "provider_unavailable")) {
       return new RecognitionUnavailableError(`vision provider returned ${response.status}`, error.reason, response.status);
     }
@@ -162,6 +164,7 @@ export class DashscopeMedicineRecognitionProvider implements MedicineRecognition
     private readonly model = "qwen-vl-plus",
     private readonly baseUrl = "https://dashscope.aliyuncs.com/compatible-mode/v1",
     private readonly fetchFn: typeof fetch = fetch,
+    private readonly timeoutMs = 45_000,
   ) {}
 
   async recognize(imageBase64: string, mimeType: "image/jpeg" | "image/png", purpose: "box_front" | "leaflet" = "box_front"): Promise<MedicineRecognitionResponse> {
@@ -183,7 +186,7 @@ export class DashscopeMedicineRecognitionProvider implements MedicineRecognition
           }],
           response_format: { type: "json_object" },
         }),
-        signal: AbortSignal.timeout(45_000),
+        signal: AbortSignal.timeout(this.timeoutMs),
       });
     } catch (error) {
       throw requestFailure(error);
@@ -209,6 +212,7 @@ export class OllamaMedicineRecognitionProvider implements MedicineRecognitionPro
     private readonly fetchFn: typeof fetch = fetch,
     private readonly numCtx = 2048,
     private readonly numBatch = 128,
+    private readonly timeoutMs = 55_000,
   ) {}
 
   async recognize(imageBase64: string, mimeType: "image/jpeg" | "image/png", purpose: "box_front" | "leaflet" = "box_front"): Promise<MedicineRecognitionResponse> {
@@ -219,6 +223,7 @@ export class OllamaMedicineRecognitionProvider implements MedicineRecognitionPro
     try {
       response = await this.fetchFn(`${this.baseUrl.replace(/\/$/, "")}/api/chat`, {
         method: "POST",
+        redirect: "error",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           model: this.model,
@@ -228,7 +233,7 @@ export class OllamaMedicineRecognitionProvider implements MedicineRecognitionPro
           options: { temperature: 0, num_ctx: this.numCtx, num_batch: this.numBatch },
           messages: [{ role: "user", content: purpose === "leaflet" ? LEAFLET_PROMPT : OCR_PROMPT, images: [imageBase64] }],
         }),
-        signal: AbortSignal.timeout(55_000),
+        signal: AbortSignal.timeout(this.timeoutMs),
       });
     } catch (error) {
       throw requestFailure(error);
@@ -250,6 +255,7 @@ export class FallbackMedicineRecognitionProvider implements MedicineRecognitionP
   constructor(
     private readonly primary: MedicineRecognitionProvider,
     private readonly fallback: MedicineRecognitionProvider,
+    private readonly fallbackNotice?: string,
   ) {}
 
   async recognize(imageBase64: string, mimeType: "image/jpeg" | "image/png", purpose: "box_front" | "leaflet" = "box_front"): Promise<MedicineRecognitionResponse> {
@@ -261,7 +267,10 @@ export class FallbackMedicineRecognitionProvider implements MedicineRecognitionP
         throw error;
       }
       try {
-        return await this.fallback.recognize(imageBase64, mimeType, purpose);
+        const result = await this.fallback.recognize(imageBase64, mimeType, purpose);
+        return this.fallbackNotice
+          ? { ...result, warnings: [...result.warnings, this.fallbackNotice] }
+          : result;
       } catch (fallbackError) {
         throw fallbackError instanceof RecognitionUnavailableError ? fallbackError : error;
       }
@@ -270,30 +279,6 @@ export class FallbackMedicineRecognitionProvider implements MedicineRecognitionP
 }
 
 export function createDefaultMedicineRecognitionProvider(): MedicineRecognitionProvider {
-  if (process.env.MEDICINE_RECOGNITION_PROVIDER === "tokenhub") {
-    const baseUrl = process.env.TOKENHUB_BASE_URL ?? "https://tokenhub.tencentmaas.com/v1";
-    const apiKey = process.env.TOKENHUB_API_KEY ?? "";
-    const primaryModel = process.env.TOKENHUB_MODEL ?? "hy-vision-2.0-instruct";
-    const fallbackModel = process.env.TOKENHUB_FALLBACK_MODEL ?? "hunyuan-t1-vision-20250916";
-    const primary = new DashscopeMedicineRecognitionProvider(apiKey, primaryModel, baseUrl);
-    if (fallbackModel === primaryModel) return primary;
-    return new FallbackMedicineRecognitionProvider(
-      primary,
-      new DashscopeMedicineRecognitionProvider(apiKey, fallbackModel, baseUrl),
-    );
-  }
-  if (process.env.MEDICINE_RECOGNITION_PROVIDER === "moma") {
-    const baseUrl = process.env.MOMA_BASE_URL ?? "";
-    const apiKey = process.env.MOMA_API_KEY ?? "";
-    const primaryModel = process.env.MOMA_MODEL ?? "qwen2.5-vl-72b-instruct";
-    const fallbackModel = process.env.MOMA_FALLBACK_MODEL ?? "qwen2.5-vl-32b-instruct";
-    const primary = new DashscopeMedicineRecognitionProvider(apiKey, primaryModel, baseUrl);
-    if (fallbackModel === primaryModel) return primary;
-    return new FallbackMedicineRecognitionProvider(
-      primary,
-      new DashscopeMedicineRecognitionProvider(apiKey, fallbackModel, baseUrl),
-    );
-  }
   if (process.env.MEDICINE_RECOGNITION_PROVIDER === "ollama") {
     const numCtx = process.env.OLLAMA_NUM_CTX ? Number(process.env.OLLAMA_NUM_CTX) : 8192;
     const numBatch = process.env.OLLAMA_NUM_BATCH ? Number(process.env.OLLAMA_NUM_BATCH) : 256;
@@ -305,9 +290,57 @@ export function createDefaultMedicineRecognitionProvider(): MedicineRecognitionP
       numBatch,
     );
   }
-  return new DashscopeMedicineRecognitionProvider(
+  const gpuFlag = process.env.GPU_FALLBACK_ENABLED;
+  if (gpuFlag !== undefined && gpuFlag !== "true" && gpuFlag !== "false") {
+    throw new Error("GPU fallback flag must be true or false");
+  }
+  const gpuEnabled = gpuFlag === "true";
+  // Two cloud attempts plus GPU stay below the mini-program's 60s deadline.
+  const cloudTimeoutMs = gpuEnabled ? 10_000 : 45_000;
+  const withGpuFallback = (cloud: MedicineRecognitionProvider): MedicineRecognitionProvider => {
+    if (!gpuEnabled) return cloud;
+    const endpoint = process.env.GPU_FALLBACK_BASE_URL?.trim();
+    const model = (process.env.GPU_FALLBACK_MODEL ?? "qwen3.5:4b").trim();
+    let url: URL;
+    try { url = new URL(endpoint ?? ""); } catch {
+      throw new Error("GPU fallback requires an explicit HTTP(S) endpoint");
+    }
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash || !model) {
+      throw new Error("GPU fallback endpoint must not contain credentials/query/fragment, and its model must be set");
+    }
+    return new FallbackMedicineRecognitionProvider(
+      cloud,
+      new OllamaMedicineRecognitionProvider(model, url.toString().replace(/\/$/, ""), fetch, 8192, 256, 30_000),
+      "云端暂不可用，已使用备用识别通道，仍需人工核对。",
+    );
+  };
+  if (process.env.MEDICINE_RECOGNITION_PROVIDER === "tokenhub") {
+    const baseUrl = process.env.TOKENHUB_BASE_URL ?? "https://tokenhub.tencentmaas.com/v1";
+    const apiKey = process.env.TOKENHUB_API_KEY ?? "";
+    const primaryModel = process.env.TOKENHUB_MODEL ?? "hy-vision-2.0-instruct";
+    const fallbackModel = process.env.TOKENHUB_FALLBACK_MODEL ?? "hunyuan-t1-vision-20250916";
+    const primary = new DashscopeMedicineRecognitionProvider(apiKey, primaryModel, baseUrl, fetch, cloudTimeoutMs);
+    return withGpuFallback(fallbackModel === primaryModel ? primary : new FallbackMedicineRecognitionProvider(
+      primary,
+      new DashscopeMedicineRecognitionProvider(apiKey, fallbackModel, baseUrl, fetch, cloudTimeoutMs),
+    ));
+  }
+  if (process.env.MEDICINE_RECOGNITION_PROVIDER === "moma") {
+    const baseUrl = process.env.MOMA_BASE_URL ?? "";
+    const apiKey = process.env.MOMA_API_KEY ?? "";
+    const primaryModel = process.env.MOMA_MODEL ?? "qwen2.5-vl-72b-instruct";
+    const fallbackModel = process.env.MOMA_FALLBACK_MODEL ?? "qwen2.5-vl-32b-instruct";
+    const primary = new DashscopeMedicineRecognitionProvider(apiKey, primaryModel, baseUrl, fetch, cloudTimeoutMs);
+    return withGpuFallback(fallbackModel === primaryModel ? primary : new FallbackMedicineRecognitionProvider(
+      primary,
+      new DashscopeMedicineRecognitionProvider(apiKey, fallbackModel, baseUrl, fetch, cloudTimeoutMs),
+    ));
+  }
+  return withGpuFallback(new DashscopeMedicineRecognitionProvider(
     process.env.DASHSCOPE_API_KEY ?? "",
     process.env.DASHSCOPE_MODEL ?? "qwen-vl-plus",
     process.env.DASHSCOPE_BASE_URL ?? "https://dashscope.aliyuncs.com/compatible-mode/v1",
-  );
+    fetch,
+    cloudTimeoutMs,
+  ));
 }
