@@ -76,11 +76,13 @@ test("AUD-10 AbortError during body-read is transport failure, malformed JSON is
   await assert.rejects(syntax.recognize(tiny,"image/jpeg"),error=>error.reason==="invalid_json");
 });
 
-test("AUD-10 non-2xx response diagnostic streaming preserves transport errors for both providers", async () => {
+test("AUD-10 diagnostic transport failures preserve HTTP rejection precedence for both providers", async () => {
   for (const Provider of [OllamaMedicineRecognitionProvider, DashscopeMedicineRecognitionProvider]) {
     for (const [status, errorName, expected] of [
-      [400, "TimeoutError", "timeout"], [503, "TimeoutError", "timeout"],
-      [400, "AbortError", "provider_unavailable"], [503, "AbortError", "provider_unavailable"],
+      [400, "TimeoutError", "unknown"], [503, "TimeoutError", "timeout"],
+      [400, "AbortError", "unknown"], [503, "AbortError", "provider_unavailable"],
+      [401, "TimeoutError", "unknown"], [403, "TimeoutError", "unknown"],
+      [401, "AbortError", "unknown"], [403, "AbortError", "unknown"],
     ]) {
       const stream = new globalThis.ReadableStream({ start(controller) {
         controller.error(new globalThis.DOMException("synthetic diagnostic read failed", errorName));
