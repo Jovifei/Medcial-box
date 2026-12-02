@@ -149,6 +149,7 @@ void main() {
           await tester.pumpAndSettle();
           final expected = manual ? manualValue : values.$2;
           expect(creates.single[field], expected == '' ? null : expected);
+          expect(creates.single['tagSource'], 'manual');
         },
       );
     }

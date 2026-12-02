@@ -142,7 +142,7 @@ class _MedicineDetailApiPageState extends State<MedicineDetailApiPage> {
         medicine.copyWith(
           populationTags: populations.toList(),
           purposeTags: purposes.toList(),
-          tagSource: 'user',
+          tagSource: 'manual',
         ),
       );
       _reload();
