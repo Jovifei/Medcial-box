@@ -98,6 +98,7 @@ test('empty-result recovery clears the query and all filters while ordinary filt
   page.setData({ keyword: '不匹配', filterKind: 'low', selectedPopulations: ['child'], selectedPurposes: ['发热'], sortKey: 'name', sortIndex: 2, filterPanel: 'status' });
   page.applyFilter();
   assert.equal(page.data.items.length, 0);
+  assert.equal(page.data.itemGroups.length, 0);
   assert.equal(page.data.hasActiveFilters, true);
   page.onResetSearch();
   assert.equal(page.data.keyword, '');

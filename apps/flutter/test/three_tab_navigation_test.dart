@@ -163,8 +163,8 @@ void main() {
           },
         ],
       );
-      expect(find.text('需关注 2 种 · 药箱盘点'), findsOneWidget);
-      await tester.tap(find.text('需关注 2 种 · 药箱盘点'));
+      expect(find.text('提醒事项 2 种 · 药箱盘点'), findsOneWidget);
+      await tester.tap(find.text('提醒事项 2 种 · 药箱盘点'));
       await tester.pumpAndSettle();
       expect(find.text('甲已过期'), findsOneWidget);
       expect(find.text('甲库存不足'), findsOneWidget);
@@ -187,12 +187,12 @@ void main() {
       },
     ];
     await _mount(tester, '/home', pending: pending);
-    await tester.tap(find.text('需关注 1 种'));
+    await tester.tap(find.text('提醒事项 1 种'));
     await tester.pumpAndSettle();
     pending.clear();
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    expect(find.text('需关注 1 种'), findsNothing);
+    expect(find.text('提醒事项 1 种'), findsNothing);
   });
 
   testWidgets('plans show today first and switch to the full list in place', (

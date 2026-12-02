@@ -21,6 +21,7 @@ import '../../data/app_services.dart';
 import '../../models/medicine_models.dart';
 import '../my/my_page.dart';
 import '../medicine/archived_medicines_page.dart';
+import '../medicine/medicine_inventory_state.dart';
 import '../pending/pending_page.dart';
 import '../plan/plans_page.dart';
 
@@ -367,9 +368,15 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
       medicine.activeIngredients.isEmpty ||
       medicine.leaflet.reviewStatus == 'unverified';
 
-  bool _hasUnknownInventory(MedicineRecord medicine) =>
-      medicine.stockStatus == 'unknown' ||
-      medicine.expiryState.state == 'unknown';
+  bool _hasUnknownInventory(MedicineRecord medicine) {
+    final batches = activeInventoryBatches(medicine);
+    return medicine.batches.isEmpty ||
+        batches.any(
+          (batch) =>
+              batch.quantity == null ||
+              batch.managementExpiryState.state == 'unknown',
+        );
+  }
 
   List<MedicineRecord> get _visibleMedicines {
     final result = widget.repository.medicines.where((medicine) {
@@ -406,10 +413,10 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
                     'expiring_soon',
                   ].contains(batch.managementExpiryState.state)),
         ),
-        MedicineFilter.lowStock => [
-          'low',
-          'exhausted',
-        ].contains(medicine.stockStatus),
+        MedicineFilter.lowStock =>
+          (activeInventoryBatches(medicine).isNotEmpty &&
+                  medicine.stockStatus == 'low') ||
+              medicineIsExhausted(medicine),
         MedicineFilter.missingInfo => _needsInfo(medicine),
         MedicineFilter.unknown => _hasUnknownInventory(medicine),
       };
@@ -552,6 +559,16 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
                     ],
                   ),
                 ),
+              if (widget.repository.medicines.isNotEmpty) ...[
+                Text(
+                  '待关注的药品',
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: CupertinoTheme.of(context).primaryColor,
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 48),
                 child: CupertinoSearchTextField(
@@ -633,7 +650,7 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
                           item['medicineId'] == null,
                     );
                     final parts = <String>[
-                      if (count > 0) '需关注 $count 种',
+                      if (count > 0) '提醒事项 $count 种',
                       if (stocktake) '药箱盘点',
                     ];
                     if (parts.isEmpty) return const SizedBox.shrink();
@@ -671,33 +688,46 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
               else if (_visibleMedicines.isEmpty)
                 _NoSearchResults(onClear: _clearSearchAndFilters)
               else
-                // iOS plain list：同质长列表用连续行 + 分隔线，不用每行一张卡片。
-                Container(
-                  decoration: BoxDecoration(
-                    color: CupertinoColors.secondarySystemBackground
-                        .resolveFrom(context),
-                    borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    children: [
-                      for (var i = 0; i < _visibleMedicines.length; i++) ...[
-                        if (i > 0)
-                          Divider(
-                            height: 0.5,
-                            thickness: 0.5,
-                            indent: 74,
-                            color: CupertinoColors.separator.resolveFrom(
-                              context,
-                            ),
+                Builder(
+                  builder: (context) {
+                    final visible = _visibleMedicines;
+                    if (keyword.isNotEmpty || _filterCount > 0) {
+                      return _MedicineSection(
+                        title: null,
+                        medicines: visible,
+                        imageLoader: imageLoader,
+                      );
+                    }
+                    final needsAttention = visible
+                        .where(
+                          (medicine) => medicineAttention(medicine) != null,
+                        )
+                        .toList();
+                    final other = visible
+                        .where(
+                          (medicine) => medicineAttention(medicine) == null,
+                        )
+                        .toList();
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (needsAttention.isNotEmpty)
+                          _MedicineSection(
+                            title: '需要关注',
+                            medicines: needsAttention,
+                            imageLoader: imageLoader,
                           ),
-                        _MedicineRow(
-                          medicine: _visibleMedicines[i],
-                          imageLoader: imageLoader,
-                        ),
+                        if (needsAttention.isNotEmpty && other.isNotEmpty)
+                          const SizedBox(height: 18),
+                        if (other.isNotEmpty)
+                          _MedicineSection(
+                            title: '其他库存',
+                            medicines: other,
+                            imageLoader: imageLoader,
+                          ),
                       ],
-                    ],
-                  ),
+                    );
+                  },
                 ),
             ],
           ),
@@ -909,6 +939,61 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
   }
 }
 
+class _MedicineSection extends StatelessWidget {
+  const _MedicineSection({
+    required this.title,
+    required this.medicines,
+    required this.imageLoader,
+  });
+
+  final String? title;
+  final List<MedicineRecord> medicines;
+  final PrivateMedicineImageLoader imageLoader;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (title != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(
+            children: [
+              Expanded(child: Text(title!, style: AppType.headline)),
+              Text(
+                '${medicines.length} 项',
+                style: AppType.subhead.copyWith(
+                  color: CupertinoColors.secondaryLabel.resolveFrom(context),
+                ),
+              ),
+            ],
+          ),
+        ),
+      Container(
+        decoration: BoxDecoration(
+          color: CupertinoColors.secondarySystemBackground.resolveFrom(context),
+          borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            for (var i = 0; i < medicines.length; i++) ...[
+              if (i > 0)
+                Divider(
+                  height: 0.5,
+                  thickness: 0.5,
+                  indent: 74,
+                  color: CupertinoColors.separator.resolveFrom(context),
+                ),
+              _MedicineRow(medicine: medicines[i], imageLoader: imageLoader),
+            ],
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
 class _MedicineRow extends StatelessWidget {
   const _MedicineRow({required this.medicine, required this.imageLoader});
   final MedicineRecord medicine;
@@ -924,8 +1009,8 @@ class _MedicineRow extends StatelessWidget {
     final batch = inCabinet.isEmpty
         ? null
         : inCabinet.reduce((a, b) {
-            final aDate = a.managementExpiryDate ?? a.expiryValue;
-            final bDate = b.managementExpiryDate ?? b.expiryValue;
+            final aDate = batchInventoryExpiry(a)?.sortKey;
+            final bDate = batchInventoryExpiry(b)?.sortKey;
             if (aDate == null) return bDate == null ? a : b;
             if (bDate == null) return a;
             return aDate.compareTo(bDate) <= 0 ? a : b;
@@ -937,8 +1022,9 @@ class _MedicineRow extends StatelessWidget {
       'due_this_month',
       'expiring_soon',
     ].contains(batch?.managementExpiryState.state);
-    final expiryDate =
-        batch?.managementExpiryDate ?? batch?.expiryDisplay ?? '待补充';
+    final expiryDate = batch == null
+        ? '待补充'
+        : batchInventoryExpiry(batch)?.label ?? '待补充';
     return InkWell(
       onTap: () => context.push('/medicine/${medicine.id}'),
       child: Padding(
@@ -997,7 +1083,11 @@ class _MedicineRow extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    medicine.specificationDisplay,
+                    [
+                      medicine.specificationDisplay,
+                      if (batch?.storageLocation?.trim().isNotEmpty == true)
+                        batch!.storageLocation!.trim(),
+                    ].join(' · '),
                     maxLines: largeText ? null : 2,
                     overflow: TextOverflow.ellipsis,
                     style: AppType.subhead.copyWith(
@@ -1010,7 +1100,9 @@ class _MedicineRow extends StatelessWidget {
                   Text.rich(
                     TextSpan(
                       children: [
-                        TextSpan(text: '余量 ${_totalDisplay(inCabinet)}'),
+                        TextSpan(
+                          text: '余量 ${medicineInventoryQuantity(medicine)}',
+                        ),
                         const TextSpan(text: '  ·  '),
                         TextSpan(text: '最早 $expiryDate'),
                       ],
@@ -1039,27 +1131,6 @@ class _MedicineRow extends StatelessWidget {
       ),
     );
   }
-
-  String _totalDisplay(List<BatchRecord> batches) {
-    if (batches.isEmpty) return '无批次';
-    final unknown = batches.any((batch) => batch.quantity == null);
-    final groups = <String, double>{};
-    for (final batch in batches) {
-      if (batch.quantity != null) {
-        groups.update(
-          batch.unit,
-          (value) => value + batch.quantity!,
-          ifAbsent: () => batch.quantity!,
-        );
-      }
-    }
-    final values = groups.entries
-        .map((entry) => '${entry.value}${unitLabel(entry.key)}')
-        .join(' + ');
-    if (unknown && values.isNotEmpty) return '$values + 未知';
-    if (unknown) return '数量未知';
-    return values.isEmpty ? '0' : values;
-  }
 }
 
 class _MedicineStatus extends StatelessWidget {
@@ -1070,14 +1141,25 @@ class _MedicineStatus extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = batch?.managementExpiryState.state ?? 'unknown';
-    final (label, color) = batch?.isExpired == true || state == 'expired'
-        ? ('已过期', AppSemanticColors.dangerLabel.resolveFrom(context))
-        : ['due_this_month', 'expiring_soon'].contains(state)
-        ? ('临期', AppSemanticColors.warningLabel.resolveFrom(context))
-        : medicine.stockStatus == 'low' || medicine.stockStatus == 'exhausted'
-        ? ('库存不足', AppSemanticColors.dangerLabel.resolveFrom(context))
+    final attention = medicineAttention(medicine);
+    final inCabinet = activeInventoryBatches(medicine);
+    final (label, color) = attention != null
+        ? (
+            medicineAttentionLabel(attention),
+            attention == MedicineAttention.expired ||
+                    attention == MedicineAttention.exhausted
+                ? AppSemanticColors.dangerLabel.resolveFrom(context)
+                : AppSemanticColors.warningLabel.resolveFrom(context),
+          )
         : medicine.stockStatus == 'unknown'
-        ? ('库存待核对', CupertinoColors.secondaryLabel.resolveFrom(context))
+        ? (
+            inCabinet.any((batch) => batch.quantity == null)
+                ? '数量未知'
+                : medicine.lowStockThreshold == null && inCabinet.isNotEmpty
+                ? '未设阈值'
+                : '库存待核对',
+            CupertinoColors.secondaryLabel.resolveFrom(context),
+          )
         : state == 'unknown'
         ? (
             batch?.managementExpiryDate == null && batch?.expiryValue == null

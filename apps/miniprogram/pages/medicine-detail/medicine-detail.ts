@@ -112,6 +112,9 @@ interface MedicineDetailPageData {
   thresholdUnitLabels: string[];
   thresholdUnitValues: QuantityUnit[];
   stockStatusText: string;
+  attentionMessages: Array<{ title: string; text: string; kind: string }>;
+  summaryQuantity: string;
+  summaryExpiry: string;
   savingThreshold: boolean;
   restockBusy: boolean;
   busyBatchId: string;
@@ -289,6 +292,9 @@ Page({
     thresholdUnitLabels: UNIT_PICKER_LABELS,
     thresholdUnitValues: UNIT_VALUES,
     stockStatusText: "库存待核对",
+    attentionMessages: [] as Array<{ title: string; text: string; kind: string }>,
+    summaryQuantity: "",
+    summaryExpiry: "",
     savingThreshold: false,
     restockBusy: false,
     busyBatchId: "",
@@ -342,6 +348,7 @@ Page({
     this.setData({ medicineSummary: null, name: "", specText: "", displayTags: [], metaText: "",
       leafletText: "", leafletBadge: "", aiSummary: "", aiSummaryLoading: false, aiSummaryError: "", leafletPhotos: [], batches: [], batchRecords: [],
       notes: [], noteInput: "", noteSubmitting: false, noteVisibilityIndex: 0, stockStatusText: "", thresholdEnabled: false,
+      attentionMessages: [], summaryQuantity: "", summaryExpiry: "",
       thresholdQuantity: "", thresholdUnitIndex: 4, savingThreshold: false, restockBusy: false, busyBatchId: "",
       quantityPanelId: "", quantityPanelInput: "", quantityPanelBusy: false,
       coverPhotoPath: "", photoError: "", coverPhotoError: "", photoLoading: false,
@@ -419,6 +426,38 @@ Page({
       unknown: "库存待核对",
       exhausted: "已用完",
     };
+    const activeBatches = medicine.batches.filter((batch) => batch.dispositionStatus !== "handled");
+    const states = activeBatches.map((batch) => batch.managementExpiryState?.state ?? batch.expiryState.state);
+    const isExhausted = activeBatches.length > 0 && activeBatches.every((batch) => batch.quantity === 0);
+    const attentionMessages: Array<{ title: string; text: string; kind: string }> = [];
+    if (!medicine.isArchived && states.includes("expired")) {
+      attentionMessages.push({ title: "已过期", text: "有库存已过期或开封期限已到，请查看批次记录。", kind: "danger" });
+    } else if (!medicine.isArchived && (states.includes("due_this_month") || states.includes("expiring_soon"))) {
+      attentionMessages.push({ title: "临期", text: "有库存接近管理截止日期，请查看批次记录。", kind: "warning" });
+    }
+    if (!medicine.isArchived && isExhausted) {
+      attentionMessages.push({ title: "已用完", text: "当前在库批次的余量均为零。", kind: "danger" });
+    } else if (!medicine.isArchived && activeBatches.length > 0 && medicine.stockStatus?.state === "low") {
+      const stock = medicine.stockStatus;
+      const explanation = threshold !== null && stock.quantity !== null && stock.unit !== null && stock.unit === threshold.unit
+        ? `当前 ${stock.quantity}${UNIT_LABELS[stock.unit]}，已达到或低于 ${threshold.quantity}${UNIT_LABELS[threshold.unit]} 的提醒阈值。`
+        : "库存已达到提醒条件，请查看批次和低库存设置。";
+      attentionMessages.push({ title: "库存不足", text: explanation, kind: "warning" });
+    }
+    const summaryQuantity = activeBatches.length === 0 ? "暂无在库批次" : activeBatches.map(quantityText).join(" / ");
+    const expiryDates = activeBatches.flatMap((batch) => {
+      const date = batch.managementExpiryDate !== undefined
+        ? batch.managementExpiryDate
+        : batch.expiry.precision === "unknown" ? null : batch.expiry.value;
+      if (date === null) return [];
+      const monthOnly = batch.expiry.precision === "month" && batch.expiry.value !== null &&
+        (batch.managementExpiryDate === undefined || batch.managementExpirySource === "package");
+      const [year, month] = date.split("-").map(Number);
+      const sortDate = monthOnly && batch.managementExpiryDate === undefined
+        ? `${date}-${String(new Date(Date.UTC(year, month, 0)).getUTCDate()).padStart(2, "0")}` : date;
+      const suffix = monthOnly ? "（按包装月份）" : batch.managementExpirySource === "opened" ? "（开封期优先）" : "";
+      return [{ sortDate, label: `${monthOnly ? batch.expiry.value : date}${suffix}` }];
+    }).sort((left, right) => left.sortDate.localeCompare(right.sortDate));
     this.setData({
       medicineSummary: medicine,
       name: medicine.name,
@@ -441,6 +480,9 @@ Page({
       thresholdQuantity: threshold === null ? "" : String(threshold.quantity),
       thresholdUnitIndex: threshold === null ? 4 : Math.max(0, UNIT_VALUES.indexOf(threshold.unit)),
       stockStatusText: stockLabel[medicine.stockStatus?.state ?? "unknown"] ?? "库存待核对",
+      attentionMessages,
+      summaryQuantity,
+      summaryExpiry: expiryDates[0]?.label ?? "日期未知",
     });
   },
 

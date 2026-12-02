@@ -25,6 +25,8 @@ interface CabinetItem {
   stateClass: string;
   stateLabel: string;
   stockState: string;
+  attentionLabel: string;
+  attentionClass: string;
   /** 低库存阈值未配置也会返回 stockState=unknown，不能据此判断批次数量。 */
   hasUnknownQuantity: boolean;
   hasUnknownExpiry: boolean;
@@ -88,7 +90,7 @@ function toCabinetItem(medicine: MedicationSummary): CabinetItem {
   const severity: Record<ExpiryState, number> = { expired: 0, due_this_month: 1, expiring_soon: 2, unknown: 3, ok: 4 };
   const state = activeExpiryStates.length > 0
     ? [...activeExpiryStates].sort((left, right) => severity[left] - severity[right])[0]
-    : medicine.expiryState?.state ?? "unknown";
+    : medicine.batches.length > 0 ? "unknown" : medicine.expiryState?.state ?? "unknown";
   const dateRecords = inCabinet.flatMap((batch) => {
     // 明确的 null 表示管理日期未知；原始未知文本不能冒充截止日期。
     const date = batch.managementExpiryDate !== undefined ? batch.managementExpiryDate
@@ -101,8 +103,10 @@ function toCabinetItem(medicine: MedicationSummary): CabinetItem {
       const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
       sortDate = `${date}-${String(lastDay).padStart(2, "0")}`;
     }
-    return [{ date, sortDate, source: batch.managementExpirySource ?? null,
-      precision: batch.managementExpiryDate !== undefined ? "day" : batch.expiry.precision }];
+    const packageMonth = batch.managementExpirySource === "package" && batch.expiry.precision === "month"
+      ? batch.expiry.value : null;
+    return [{ date: packageMonth ?? date, sortDate, source: batch.managementExpirySource ?? null,
+      precision: packageMonth !== null ? "month" : batch.managementExpiryDate !== undefined ? "day" : batch.expiry.precision }];
   });
   dateRecords.sort((left, right) => left.sortDate.localeCompare(right.sortDate));
   const stateLabels: Record<ExpiryState, string> = {
@@ -126,6 +130,14 @@ function toCabinetItem(medicine: MedicationSummary): CabinetItem {
       : `${locations.slice(0, 2).join(" / ")} 等 ${locations.length} 处`;
   const openedCount = inCabinet.filter((batch) => batch.openedState === "opened").length;
   const openedText = openedCount === 0 ? "" : openedCount === 1 ? "已开封" : `已开封 · ${openedCount} 批`;
+  const isExhausted = inCabinet.length > 0 && inCabinet.every((batch) => batch.quantity === 0);
+  const stockState = medicine.stockStatus?.state ?? "unknown";
+  const attentionLabel = medicine.isArchived || inCabinet.length === 0 ? ""
+    : state === "expired" ? "已过期或开封期限已到"
+    : isExhausted ? "已用完"
+      : state === "due_this_month" || state === "expiring_soon" ? "临期"
+        : stockState === "low" ? "库存不足" : "";
+  const attentionClass = state === "expired" || attentionLabel === "已用完" ? "expired" : "soon";
   return {
     id: medicine.id,
     updatedAt: medicine.createdAt ?? medicine.updatedAt ?? "",
@@ -135,7 +147,7 @@ function toCabinetItem(medicine: MedicationSummary): CabinetItem {
     quantityText: quantitySummary(medicine),
     expiryText: dateRecords.length > 0
       ? (dateRecords[0].source === "opened" ? `截止：${dateRecords[0].date}（开封期优先）` : `截止：${dateRecords[0].date}`)
-      : medicine.expiryState?.label ?? "有效期未知",
+      : medicine.batches.length > 0 && inCabinet.length === 0 ? "批次均已处理" : medicine.expiryState?.label ?? "有效期未知",
     // T3 第二项：日期单独成段并禁止断行，避免 320 宽 / 200% 字号下日期逐段拆行。
     expiryDate: dateRecords.length > 0 ? dateRecords[0].date : "",
     expirySuffix: dateRecords.length > 0
@@ -144,10 +156,12 @@ function toCabinetItem(medicine: MedicationSummary): CabinetItem {
     state,
     stateClass: state === "due_this_month" ? "due" : state === "expiring_soon" ? "soon" : state,
     stateLabel: stateLabels[state],
-    stockState: medicine.stockStatus?.state ?? "unknown",
+    stockState,
+    attentionLabel,
+    attentionClass,
     hasUnknownQuantity: medicine.batches.length === 0 || inCabinet.some((batch) => batch.quantity === null),
     hasUnknownExpiry: medicine.batches.length === 0 || activeExpiryStates.includes("unknown"),
-    isExhausted: inCabinet.length > 0 && inCabinet.every((batch) => batch.quantity === 0),
+    isExhausted,
     needsInfo: medicine.specification === null || medicine.manufacturer === null ||
       medicine.activeIngredients.length === 0 || medicine.leaflet.reviewStatus === "unverified",
     searchText: [medicine.name, medicine.specification, medicine.manufacturer,
@@ -217,6 +231,7 @@ interface IndexPageData {
   sortIndex: number;
   familyName: string;
   items: CabinetItem[];
+  itemGroups: Array<{ title: string; items: CabinetItem[] }>;
   allItems: CabinetItem[];
   loading: boolean;
   errorMessage: string;
@@ -261,6 +276,7 @@ Page({
     sortIndex: 0,
     familyName: "",
     items: [] as CabinetItem[],
+    itemGroups: [] as Array<{ title: string; items: CabinetItem[] }>,
     allItems: [] as CabinetItem[],
     loading: true,
     errorMessage: "",
@@ -295,7 +311,7 @@ Page({
     ++this.coverToken;
     this.coverCacheOwner = "";
     this.coverCache = null;
-    this.setData({ allItems: [], items: [], cabinetCount: 0, familyName: "", errorMessage: "", errorStale: false, loading: true,
+    this.setData({ allItems: [], items: [], itemGroups: [], cabinetCount: 0, familyName: "", errorMessage: "", errorStale: false, loading: true,
       highlightedId: "", savedMessage: "",
       expiredCount: 0, expiringCount: 0, lowStockCount: 0, missingInfoCount: 0, pendingCount: 0,
       attentionMedicineCount: 0, attentionMedicineIds: [], attentionStocktake: false, attentionUnavailable: false });
@@ -311,7 +327,7 @@ Page({
       this.displayedIdentity = identity;
       this.coverCacheOwner = "";
       this.coverCache = null;
-      this.setData({ allItems: [], items: [], cabinetCount: 0, familyName: "", errorMessage: "", errorStale: false,
+      this.setData({ allItems: [], items: [], itemGroups: [], cabinetCount: 0, familyName: "", errorMessage: "", errorStale: false,
         expiredCount: 0, expiringCount: 0, lowStockCount: 0, missingInfoCount: 0, pendingCount: 0,
         attentionMedicineCount: 0, attentionMedicineIds: [], attentionStocktake: false, attentionUnavailable: false });
     }
@@ -514,6 +530,7 @@ Page({
       familyName: "",
       allItems: [],
       items: [],
+      itemGroups: [],
       cabinetCount: 0,
       expiredCount: 0,
       expiringCount: 0,
@@ -567,9 +584,16 @@ Page({
     const populations = POPULATION_CHIPS.filter((chip) => data.selectedPopulations.includes(chip.value)).map((chip) => chip.label);
     const summary = [labels[data.filterKind], ...populations, ...data.selectedPurposes, data.sortLabels[data.sortIndex]].join(" · ");
     const hasActiveFilters = data.filterKind !== "all" || tagFiltersActive;
-    this.setData({ items, cabinetCount: data.allItems.filter((item) => !item.isArchived).length,
+    const isFiltered = keyword !== "" || hasActiveFilters;
+    const itemGroups = items.length === 0 ? [] : isFiltered
+      ? [{ title: "筛选结果", items }]
+      : [
+        { title: "需要关注", items: items.filter((item) => item.attentionLabel !== "") },
+        { title: "其他库存", items: items.filter((item) => item.attentionLabel === "") },
+      ].filter((group) => group.items.length > 0);
+    this.setData({ items, itemGroups, cabinetCount: data.allItems.filter((item) => !item.isArchived).length,
       filterLabel: labels[data.filterKind], filterSummary: summary, hasActiveFilters,
-      isFiltered: keyword !== "" || hasActiveFilters });
+      isFiltered });
   },
 
   onTogglePopulation(event: { currentTarget: { dataset: { value?: string } } }): void {

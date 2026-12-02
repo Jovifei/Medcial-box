@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_surfaces.dart';
 import '../../core/widgets/apple_screen.dart';
@@ -14,6 +15,7 @@ import '../../data/api_medicine_repository.dart';
 import '../../data/api_workflow_repository.dart';
 import '../../models/medicine_models.dart';
 import 'medicine_edit_details_page.dart';
+import 'medicine_inventory_state.dart';
 
 bool shouldSplitBatchOpening(BatchRecord batch, double openedQuantity) =>
     batch.openedState == 'unopened' &&
@@ -556,22 +558,6 @@ class _MedicineDetailApiPageState extends State<MedicineDetailApiPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(14),
-                            child: PrivateMedicineImage(
-                              loader: imageLoader,
-                              medicineId: medicine.id,
-                              photoId: medicine.coverPhotoId,
-                              width: 144,
-                              height: 120,
-                              onTap: () => context.push(
-                                '/medicine/${medicine.id}/leaflet-photos',
-                              ),
-                            ),
-                          ),
-                        ),
                         Text(
                           medicine.name,
                           style: Theme.of(context).textTheme.headlineSmall
@@ -630,6 +616,8 @@ class _MedicineDetailApiPageState extends State<MedicineDetailApiPage> {
                       ],
                     ),
                   ),
+                  const SizedBox(height: 12),
+                  _InventorySummary(medicine: medicine),
                   const SizedBox(height: 12),
                   AppCard(
                     child: Column(
@@ -706,6 +694,20 @@ class _MedicineDetailApiPageState extends State<MedicineDetailApiPage> {
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
                         const SizedBox(height: 8),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: PrivateMedicineImage(
+                            loader: imageLoader,
+                            medicineId: medicine.id,
+                            photoId: medicine.coverPhotoId,
+                            width: 144,
+                            height: 120,
+                            onTap: () => context.push(
+                              '/medicine/${medicine.id}/leaflet-photos',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
                         SoftButton(
                           label: '查看或添加说明书照片',
                           icon: Icons.photo_library_outlined,
@@ -771,6 +773,111 @@ class _MedicineDetailApiPageState extends State<MedicineDetailApiPage> {
         );
       },
     ),
+  );
+}
+
+class _InventorySummary extends StatelessWidget {
+  const _InventorySummary({required this.medicine});
+
+  final MedicineRecord medicine;
+
+  @override
+  Widget build(BuildContext context) {
+    final attention = medicineAttention(medicine);
+    final dates = activeInventoryBatches(medicine)
+        .map(batchInventoryExpiry)
+        .whereType<({String sortKey, String label})>()
+        .toList()
+      ..sort((a, b) => a.sortKey.compareTo(b.sortKey));
+    final alertColor =
+        attention == MedicineAttention.expired ||
+            attention == MedicineAttention.exhausted
+        ? AppSemanticColors.dangerLabel.resolveFrom(context)
+        : AppSemanticColors.warningLabel.resolveFrom(context);
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (attention != null) ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: alertColor.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    medicineAttentionLabel(attention),
+                    style: AppType.headline.copyWith(color: alertColor),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    medicineAttentionReason(medicine, attention),
+                    style: AppType.subhead.copyWith(color: alertColor),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final stacked =
+                  constraints.maxWidth < 280 ||
+                  MediaQuery.textScalerOf(context).scale(16) > 24;
+              final items = [
+                _InventoryValue(
+                  label: '目前余量',
+                  value: medicineInventoryQuantity(medicine),
+                ),
+                _InventoryValue(
+                  label: '最近管理期限',
+                  value: dates.isEmpty ? '待补充' : dates.first.label,
+                ),
+              ];
+              if (stacked) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [items[0], const SizedBox(height: 12), items[1]],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: items[0]),
+                  const SizedBox(width: 12),
+                  Expanded(child: items[1]),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InventoryValue extends StatelessWidget {
+  const _InventoryValue({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: AppType.subhead.copyWith(
+          color: CupertinoColors.secondaryLabel.resolveFrom(context),
+        ),
+      ),
+      const SizedBox(height: 4),
+      Text(value, style: AppType.headline),
+    ],
   );
 }
 

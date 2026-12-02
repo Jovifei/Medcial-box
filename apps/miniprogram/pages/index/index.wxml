@@ -22,9 +22,9 @@
   </view>
 
   <view class="attention-summary" wx:if="{{attentionMedicineCount > 0 || attentionStocktake}}" bindtap="onOpenAttention">
-    <view class="attention-copy"><view class="attention-dot" aria-hidden="true"></view><text>需关注：{{attentionMedicineCount > 0 ? attentionMedicineCount + ' 种药品' : ''}}{{attentionMedicineCount > 0 && attentionStocktake ? ' · ' : ''}}{{attentionStocktake ? '药箱盘点' : ''}}</text></view><text class="attention-link">查看 ›</text>
+    <view class="attention-copy"><view class="attention-dot" aria-hidden="true"></view><text>待办提醒：{{attentionMedicineCount > 0 ? attentionMedicineCount + ' 种药品' : ''}}{{attentionMedicineCount > 0 && attentionStocktake ? ' · ' : ''}}{{attentionStocktake ? '药箱盘点' : ''}}</text></view><text class="attention-link">查看 ›</text>
   </view>
-  <view class="attention-retry" wx:if="{{attentionUnavailable}}" bindtap="onOpenAttention" aria-role="button">需关注事项暂不可用 · 查看并重试 ›</view>
+  <view class="attention-retry" wx:if="{{attentionUnavailable}}" bindtap="onOpenAttention" aria-role="button">待办提醒暂不可用 · 查看并重试 ›</view>
 
   <scroll-view class="filter-scroll" scroll-x enhanced show-scrollbar="{{false}}">
     <view class="filter-toolbar">
@@ -75,9 +75,10 @@
     <view class="btn btn-ghost" wx:else bindtap="onResetSearch" aria-role="button">查看全部未归档药品</view>
   </view>
 
-  <view class="list-caption" wx:if="{{!loading && errorMessage === '' && items.length > 0}}">{{isFiltered ? '筛选结果' : '药箱记录'}} · {{items.length}} 种</view>
+  <block wx:for="{{itemGroups}}" wx:for-item="group" wx:key="title">
+  <view class="list-caption"><text>{{group.title}}</text><text>{{group.items.length}} 种</text></view>
   <view class="medicine-list">
-  <view wx:for="{{items}}" wx:key="id" id="medicine-{{item.id}}" class="medicine-card {{item.id === highlightedId ? 'highlighted' : ''}} {{item.isArchived ? 'archived' : ''}}" bindtap="onTapMedicine" data-id="{{item.id}}">
+  <view wx:for="{{group.items}}" wx:for-item="item" wx:key="id" id="medicine-{{item.id}}" class="medicine-card {{item.id === highlightedId ? 'highlighted' : ''}} {{item.isArchived ? 'archived' : ''}}" bindtap="onTapMedicine" data-id="{{item.id}}">
     <view class="medicine-card-head">
       <view class="medicine-thumb-box">
         <image wx:if="{{item.coverPhotoPath !== ''}}" class="medicine-thumb" src="{{item.coverPhotoPath}}" mode="aspectFill" />
@@ -86,9 +87,12 @@
       <view class="medicine-head-main">
         <view class="medicine-topline">
           <view class="medicine-name">{{item.name}}</view>
-          <view class="badge badge-{{item.stateClass}}">{{item.stateLabel}}</view>
+          <view class="badge badge-{{item.attentionClass}}" wx:if="{{item.attentionLabel !== ''}}">{{item.attentionLabel}}</view>
+          <view class="badge badge-{{item.stateClass}}" wx:if="{{item.attentionLabel !== '临期' && item.attentionLabel !== '已过期或开封期限已到' && (item.state !== 'ok' || item.attentionLabel === '')}}">{{item.stateLabel}}</view>
+          <view class="badge badge-expired" wx:if="{{!item.isArchived && item.isExhausted && item.attentionLabel !== '已用完'}}">已用完</view>
+          <view class="badge badge-soon" wx:elif="{{!item.isArchived && !item.isExhausted && item.stockState === 'low' && item.attentionLabel !== '库存不足'}}">库存不足</view>
         </view>
-        <view class="medicine-spec">{{item.specification}}</view>
+        <view class="medicine-spec">{{item.specification}}{{item.locationText ? ' · ' + item.locationText : ''}}</view>
       </view>
     </view>
     <view class="medicine-summary">
@@ -110,10 +114,10 @@
       <text wx:if="{{item.isArchived}}" class="status-pill archived">已归档</text>
       <text wx:if="{{item.openedText !== ''}}" class="status-pill opened">{{item.openedText}}</text>
     </view>
-    <view class="stock-warning" wx:if="{{item.stockState === 'low' && item.stateClass !== 'expired' && item.stateClass !== 'soon'}}">库存不足</view>
-    <view class="stock-warning unknown" wx:elif="{{item.hasUnknownQuantity && item.stateClass !== 'expired' && item.stateClass !== 'soon'}}">库存待核对</view>
+    <view class="stock-warning unknown" wx:if="{{item.hasUnknownQuantity && item.stateClass !== 'expired' && item.stateClass !== 'soon'}}">库存待核对</view>
   </view>
   </view>
+  </block>
 
   <view class="safety-note">清单只用于家庭库存管理；库存存在不等于适合服用。请以药品说明书及医生或药师指导为准。</view>
   <view class="bottom-spacer"></view>

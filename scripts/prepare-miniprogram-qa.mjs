@@ -193,6 +193,9 @@ const reviewedSourceTrees = new Set([
   // 2026-11-29 independent review: unified UI, leaflet safeguards and text AI use only
   // the frozen synthetic cloud facade. Native cloud/network/storage capabilities stay guarded.
   '95620238e3e5904fb1b4820e26a0076978ecfc27',
+  // 2026-12-02 independent review: cabinet and detail presentation, plus synthetic regressions.
+  // Native, filesystem, network and component inventories match the preceding reviewed tree.
+  'eca67cb1f9bf77a90e4736c945c9cb99d0f053d6',
 ]);
 const reviewedComponents = new Map([
   ['business-nav', 'components/business-nav/business-nav'],

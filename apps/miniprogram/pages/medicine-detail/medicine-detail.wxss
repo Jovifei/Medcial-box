@@ -1,7 +1,18 @@
 .page {
   padding: 24rpx 24rpx 64rpx;
+  background: #f2f6f3;
   text-align: left;
 }
+
+.detail-attention { margin: 16rpx 0; padding: 20rpx 24rpx; border: 1rpx solid #f0d6a5; border-radius: 16rpx; background: #fff2d9; color: #86500b; }
+.detail-attention.danger { border-color: #efc8c3; background: #fcece9; color: #9b3431; }
+.detail-attention-title { font-size: 27rpx; font-weight: 700; line-height: 1.4; }
+.detail-attention-copy { margin-top: 6rpx; font-size: 24rpx; line-height: 1.5; overflow-wrap: anywhere; }
+.detail-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16rpx; margin: 16rpx 0; }
+.detail-metric { min-width: 0; padding: 20rpx; border: 1rpx solid #dce8e0; border-radius: 16rpx; background: #fff; }
+.detail-metric-label { color: #4e6157; font-size: 23rpx; line-height: 1.4; }
+.detail-metric-value { margin-top: 8rpx; color: #174a38; font-size: 27rpx; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+@media (max-width: 340px) { .detail-summary { grid-template-columns: minmax(0, 1fr); } }
 
 .hero-card {
   padding: 28rpx 28rpx 32rpx;

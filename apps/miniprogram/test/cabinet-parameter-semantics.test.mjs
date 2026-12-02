@@ -69,6 +69,47 @@ function pageFor(medicines) {
 const select = (page, kind) => page.onSelectFilter({ currentTarget: { dataset: { kind } } });
 const ids = page => Array.from(page.data.items, item => item.id);
 
+test('关注分组按真实在库状态划分，筛选排序和清除私有视图保持正确', () => {
+  const page = pageFor([
+    medicine('normal', [batch('normal')]),
+    medicine('low', [batch('low', { quantity: 2 })], { lowStockThreshold: { quantity: 2, unit: 'box' } }),
+    medicine('zero', [batch('zero', { quantity: 0 })]),
+    medicine('unknown', [batch('unknown', { quantity: null })]),
+    medicine('handled', [batch('handled', { quantity: 0, dispositionStatus: 'handled', expiry: { value: '2020-01-01', precision: 'day' } })],
+      { expiryState: { state: 'expired', label: '已过期' } }),
+    medicine('expired', [batch('expired', { expiry: { value: '2020-01-01', precision: 'day' } })]),
+    medicine('soon', [batch('soon', { expiry: { value: '2026-11-20', precision: 'day' } })]),
+  ]);
+  const groups = Array.from(page.data.itemGroups, group => ({
+    title: group.title,
+    items: Array.from(group.items, item => [item.id, item.attentionLabel]),
+  }));
+  assert.deepEqual(groups, [
+    { title: '需要关注', items: [['expired', '已过期或开封期限已到'], ['soon', '临期'], ['low', '库存不足'], ['zero', '已用完']] },
+    { title: '其他库存', items: [['normal', ''], ['unknown', ''], ['handled', '']] },
+  ]);
+  assert.equal(page.data.items.find(item => item.id === 'handled').state, 'unknown');
+  assert.equal(page.data.items.find(item => item.id === 'handled').expiryText, '批次均已处理');
+  page.onSortChange({ detail: { value: '2' } });
+  assert.deepEqual(Array.from(page.data.itemGroups, group => group.title), ['筛选结果']);
+  assert.deepEqual(Array.from(page.data.itemGroups[0].items, item => item.id),
+    ['expired', 'handled', 'low', 'normal', 'soon', 'unknown', 'zero']);
+  page.onSortChange({ detail: { value: '0' } });
+  select(page, 'low');
+  assert.deepEqual(Array.from(page.data.itemGroups, group => group.title), ['筛选结果']);
+  assert.deepEqual(ids(page), ['low', 'zero']);
+  page.clearPrivateView();
+  assert.equal(page.data.itemGroups.length, 0);
+});
+
+test('管理日期按包装月份末尾计算时保留用户记录的月份精度', () => {
+  const item = medicine('month', [batch('month', { expiry: { value: '2029-01', precision: 'month' } })]);
+  const page = pageFor([item]);
+  assert.equal(page.data.items[0].earliestDate, '2029-01-31');
+  assert.equal(page.data.items[0].expiryDate, '2029-01');
+  assert.match(page.data.items[0].expirySuffix, /按包装月份/);
+});
+
 test('known quantities and dates do not become unknown because a threshold is absent or incomparable', () => {
   const noThreshold = medicine('no-threshold', [batch('a')]);
   const mixedUnits = medicine('mixed-units', [batch('b'), batch('c', { unit: 'tablet' })], {

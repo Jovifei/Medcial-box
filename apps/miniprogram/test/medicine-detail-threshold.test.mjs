@@ -184,3 +184,33 @@ test("R07: 选择单位不变时不弹确认", async () => {
   assert.equal(modals.length, 0);
   assert.equal(page.data.thresholdUnitIndex, mlIndex);
 });
+
+test("方案 C 详情提示按在库批次和小于等于阈值展示，清理时移除私有摘要", () => {
+  const { load } = loadDetailPage();
+  const page = load();
+  const active = {
+    id: "active", lotNumber: null, quantity: 2, unit: "box", confirmedUnitsPerPackage: null,
+    storageLocation: null, openedState: "unopened", dispositionStatus: "active",
+    expiry: { value: "2030-06", precision: "month" }, expiryState: { state: "ok", label: "正常" }, version: 1,
+  };
+  const handled = {
+    ...active, id: "handled", quantity: 0, dispositionStatus: "handled",
+    expiry: { value: "2020-01-01", precision: "day" }, expiryState: { state: "expired", label: "已过期" },
+  };
+  page.applyData(medicine({ batches: [active, handled], lowStockThreshold: { quantity: 2, unit: "box" },
+    stockStatus: { state: "low", quantity: 2, unit: "box" } }), []);
+  assert.equal(page.data.attentionMessages.length, 1);
+  assert.equal(page.data.attentionMessages[0].title, "库存不足");
+  assert.match(page.data.attentionMessages[0].text, /达到或低于/);
+  assert.equal(page.data.summaryExpiry, "2030-06（按包装月份）");
+  page.applyData(medicine({ batches: [{ ...active, managementExpiryDate: "2030-06-30",
+    managementExpirySource: "package", managementExpiryState: { state: "ok", label: "正常" } }] }), []);
+  assert.equal(page.data.summaryExpiry, "2030-06（按包装月份）");
+  page.applyData(medicine({ batches: [{ ...active, quantity: 0 }, { ...active, id: "unknown", quantity: null }],
+    stockStatus: { state: "unknown", quantity: null, unit: null } }), []);
+  assert.equal(page.data.attentionMessages.length, 0);
+  assert.match(page.data.summaryQuantity, /数量未知/);
+  page.clearPrivateView();
+  assert.equal(page.data.attentionMessages.length, 0);
+  assert.equal(page.data.summaryQuantity, "");
+});
