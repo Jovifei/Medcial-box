@@ -136,7 +136,9 @@ class ApiMedicineRepository extends ChangeNotifier {
     final session = _session;
     final json = await api.post(
       '/api/v1/medicines',
-      body: payload,
+      body: payload['tagSource'] == 'user'
+          ? {...payload, 'tagSource': 'manual'}
+          : payload,
       isCurrent: isCurrent,
       responseIsCurrent: isCurrent,
     ) as Map<String, dynamic>;
@@ -169,7 +171,7 @@ class ApiMedicineRepository extends ChangeNotifier {
       'purposeCategory': medicine.purposeCategory,
       'populationTags': medicine.populationTags,
       'purposeTags': medicine.purposeTags,
-      'tagSource': medicine.tagSource,
+      'tagSource': medicine.tagSource == 'user' ? 'manual' : medicine.tagSource,
       'leaflet': medicine.leaflet.toJson(),
       'lowStockThreshold': medicine.lowStockThreshold?.toJson(),
       'version': medicine.version,

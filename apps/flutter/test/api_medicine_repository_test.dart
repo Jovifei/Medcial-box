@@ -10,6 +10,60 @@ import 'package:home_medicine_flutter/data/app_stores.dart';
 import 'package:home_medicine_flutter/models/medicine_models.dart';
 
 void main() {
+  test('legacy draft retry normalizes only tag source and keeps the request key', () async {
+    final requests = <Map<String, dynamic>>[];
+    final api = ApiClient(
+      baseUrl: 'https://medicine.example',
+      tokenProvider: () async => 'session-token',
+      client: MockClient((request) async {
+        expect(request.method, 'POST');
+        requests.add(jsonDecode(request.body) as Map<String, dynamic>);
+        return http.Response(jsonEncode({'id': 'm1', 'name': '合成药品'}), 201, headers: {'content-type': 'application/json; charset=utf-8'});
+      }),
+    );
+    addTearDown(api.close);
+    final repository = ApiMedicineRepository(api: api, localStore: MemoryInventoryLocalStore());
+    final legacy = <String, Object?>{
+      'name': '合成药品',
+      'tagSource': 'user',
+      'idempotencyKey': 'draft-synthetic-001',
+      'batches': [
+        {'afterOpeningLimit': {'value': 3, 'unit': 'day', 'source': 'user'}},
+      ],
+    };
+    await repository.createMedicine(legacy);
+    await repository.createMedicine(legacy);
+    expect(requests, hasLength(2));
+    expect(requests[0], requests[1]);
+    expect(requests[0]['idempotencyKey'], 'draft-synthetic-001');
+    expect(requests[0]['tagSource'], 'manual');
+    expect((requests[0]['batches'] as List).single['afterOpeningLimit']['source'], 'user');
+    expect(legacy['tagSource'], 'user');
+  });
+
+  test('cached legacy tag source is normalized on update while other values are preserved', () async {
+    final sent = <String>[];
+    final api = ApiClient(
+      baseUrl: 'https://medicine.example',
+      tokenProvider: () async => 'session-token',
+      client: MockClient((request) async {
+        expect(request.method, 'PUT');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        sent.add(body['tagSource'] as String);
+        return http.Response(jsonEncode({'id': 'm1', 'name': '合成药品'}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+      }),
+    );
+    addTearDown(api.close);
+    final repository = ApiMedicineRepository(api: api, localStore: MemoryInventoryLocalStore());
+    for (final source in ['user', 'manual', 'catalog', 'imported', 'unrecognized']) {
+      final cached = MedicineRecord.fromCacheJson({
+        'id': 'm1', 'name': '合成药品', 'tagSource': source,
+      });
+      await repository.updateMedicine(cached);
+      expect(cached.tagSource, source);
+    }
+    expect(sent, ['manual', 'manual', 'catalog', 'imported', 'unrecognized']);
+  });
 
   test('same-session overlapping inventory refresh keeps the newest result and cache', () async {
     final responses = <Completer<http.Response>>[

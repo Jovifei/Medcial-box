@@ -2839,7 +2839,7 @@ class _MedicineEntryApiPageState extends State<MedicineEntryApiPage> {
       'purposeCategory': _nullableText(purposeController.text),
       'populationTags': populationTags.toList(),
       'purposeTags': purposeTags.toList(),
-      'tagSource': 'user',
+      'tagSource': 'manual',
       'leaflet': {
         for (final entry in leafletControllers.entries)
           entry.key: _nullableText(entry.value.text),

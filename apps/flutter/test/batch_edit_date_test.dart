@@ -76,6 +76,6 @@ void main() {
     await tap(tester,'过敏'); await tap(tester,'儿童'); await tap(tester,'保存分类');
     final payload = jsonDecode(requests.singleWhere((r) => r.method == 'PUT').body) as Map;
     expect(payload['purposeTags'],['allergy']); expect(payload['populationTags'],['child']);
-    expect(payload['tagSource'],'user');
+    expect(payload['tagSource'],'manual');
   });
 }
