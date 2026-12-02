@@ -138,12 +138,17 @@ void main() {
       addTearDown(second.api.close);
       await tester.pumpWidget(first.page(const ValueKey('a')));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.byType(PrivateMedicineImage), 180);
+      await tester.pumpAndSettle();
       expect(first.photoRequests, ['user-a']);
-      expect(find.byType(Image), findsOneWidget);
+      expect(find.byType(Image).hitTestable(), findsOneWidget);
 
       await tester.pumpWidget(second.page(const ValueKey('b')));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.byType(PrivateMedicineImage), 180);
+      await tester.pumpAndSettle();
       expect(second.photoRequests, ['user-b']);
+      expect(find.byType(Image).hitTestable(), findsOneWidget);
     },
   );
 

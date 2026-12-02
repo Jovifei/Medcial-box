@@ -28,7 +28,14 @@ void main() {
                   : {
                       'id': 'medicine',
                       'name': '合成药品',
-                      'batches': [],
+                      'batches': [
+                        {'id': 'batch-a', 'quantity': 3, 'unit': 'box',
+                         'managementExpiryDate': '2027-04-30',
+                         'managementExpirySource': 'package',
+                         'expiry': {'value': '2027-04', 'precision': 'month'}},
+                      ],
+                      'stockStatus': {'state': 'low', 'quantity': 3, 'unit': 'box'},
+                      'lowStockThreshold': {'quantity': 3, 'unit': 'box'},
                       'leaflet': {
                         'purposeSummary': '合成用途摘要',
                         'packageUsageSummary': '合成用量摘要',
@@ -55,6 +62,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.text('库存不足'), findsOneWidget);
+      expect(find.textContaining('达到或低于提醒阈值'), findsOneWidget);
+      expect(find.text('2027-04（包装按月）'), findsOneWidget);
       expect(
         tester.getTopLeft(find.text('库存批次')).dy,
         lessThan(tester.getTopLeft(find.text('说明书与资料来源')).dy),

@@ -66,7 +66,7 @@ test("detail page generates the AI summary on demand and shows the disclaimer", 
   assert.equal(page.data.aiSummaryError, "");
   assert.equal(page.data.aiSummaryDisclaimer, "AI 生成，请以说明书为准");
   const markup = fs.readFileSync(new URL("../pages/medicine-detail/medicine-detail.wxml", import.meta.url), "utf8");
-  assert.ok(markup.indexOf("ai-summary-card") < markup.indexOf("库存批次"));
+  assert.ok(markup.indexOf("库存批次") < markup.indexOf("ai-summary-card"));
   assert.match(markup, /bindtap="onGenerateAiSummary"/);
   assert.match(markup, /\{\{aiSummaryDisclaimer\}\}/);
 });
