@@ -54,6 +54,7 @@ PreferredSizeWidget appleAppBar(
   String title, {
   List<Widget>? actions,
   Widget? leading,
+  EdgeInsetsDirectional? navBarPadding,
 }) {
   return PreferredSize(
     preferredSize: const Size.fromHeight(kToolbarHeight),
@@ -64,6 +65,8 @@ PreferredSizeWidget appleAppBar(
         ),
         child: CupertinoNavigationBar(
           leading: leading,
+          // 仅自定义 leading 需要与自动返回按钮对齐时传入（start: 0）。
+          padding: navBarPadding,
           middle: Text(title),
           trailing: actions == null || actions.isEmpty
               ? null
