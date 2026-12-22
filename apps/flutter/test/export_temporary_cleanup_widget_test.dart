@@ -487,6 +487,22 @@ void main() {
     },
   );
 
+  for (final item in ['md', 'csv']) {
+    testWidgets('copy of ready $item preview writes exactly the preview text', (
+      tester,
+    ) async {
+      await mount(
+        tester,
+        kind: item == 'csv' ? ExportKind.csv : ExportKind.markdown,
+      );
+      final button = tester
+          .widgetList<SoftButton>(find.byType(SoftButton))
+          .firstWhere((b) => b.label == '复制内容');
+      await tester.runAsync(() => (button.onPressed as dynamic)());
+      expect(clipboardWrites, [item == 'csv' ? 'name\n$fixture' : fixture]);
+    });
+  }
+
   testWidgets(
     'server backupId is data and cannot control the generated filename',
     (tester) async {
