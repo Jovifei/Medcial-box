@@ -19,6 +19,7 @@ void main() {
           expect(body['includePersonalDosage'], false);
           expect(body['includeArchived'], true);
           expect(body['includeStorageLocation'], false);
+          expect(body['includeMatched'], true);
           if (request.url.path.endsWith('/snapshot')) {
             return http.Response(
               jsonEncode({'snapshotId': 'same-snapshot'}),
@@ -44,6 +45,7 @@ void main() {
       includePersonalDosage: false,
       includeArchived: true,
       includeStorageLocation: false,
+      includeMatched: true,
     );
     expect(paths, [
       '/api/v1/exports/snapshot',
@@ -52,6 +54,43 @@ void main() {
     ]);
     expect(result['markdown'], 'snapshot text');
     expect(base64Decode(result['contentBase64'] as String), [37, 80, 68, 70]);
+  });
+  test('includeMatched defaults to false for markdown and snapshot exports', () async {
+    final bodies = <Map<String, dynamic>>[];
+    final repo = ApiWorkflowRepository(
+      api: ApiClient(
+        baseUrl: 'https://medicine.example',
+        tokenProvider: () async => 'test',
+        client: MockClient((request) async {
+          bodies.add(jsonDecode(request.body) as Map<String, dynamic>);
+          if (request.url.path.endsWith('/snapshot')) {
+            return http.Response(jsonEncode({'snapshotId': 'snap-1'}), 200);
+          }
+          return http.Response(
+            jsonEncode({'markdown': 'snapshot text', 'generatedAt': 'now'}),
+            200,
+          );
+        }),
+      ),
+    );
+    await repo.exportMarkdown();
+    await repo.exportMarkdown(includeMatched: true);
+    await repo.exportSnapshotFormat(
+      format: 'markdown',
+      includePersonalDosage: false,
+      includeArchived: false,
+      includeStorageLocation: true,
+    );
+    expect(bodies, hasLength(4));
+    expect(bodies[0], {
+      'includePersonalDosage': false,
+      'includeArchived': false,
+      'includeStorageLocation': true,
+      'includeMatched': false,
+    });
+    expect(bodies[1]['includeMatched'], true);
+    expect(bodies[2]['includeMatched'], false);
+    expect(bodies[3]['includeMatched'], false);
   });
   test(
     'reminder preferences preserve independent channels and clock',

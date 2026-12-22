@@ -283,3 +283,263 @@ test("storage location can be omitted via includeStorageLocation=false (D1 optio
     await app.close();
   }
 });
+
+test("unknown expiry raw text is escaped at the API route and stays readable", async () => {
+  const pool = createFakePool();
+  const gateway = createTestGateway({ "js-code-1": "openid-user-1" });
+  const app = await loggedInApp(pool, gateway);
+  try {
+    seedMedicines(
+      pool,
+      [
+        medicineRow({ id: "m-hostile", name: "未知效期药" }),
+        medicineRow({ id: "m-month", name: "月精度药" }),
+        medicineRow({ id: "m-day", name: "日精度药" }),
+        medicineRow({ id: "m-impossible", name: "非法日历药" }),
+      ],
+      [
+        batchRow({
+          id: "b-hostile",
+          medicine_id: "m-hostile",
+          expiry_value: "第一行\n# 伪造|**加粗**`反引号`C:\\药盒\r尾部🌿",
+          expiry_precision: "unknown",
+          quantity: 2,
+        }),
+        batchRow({ id: "b-month", medicine_id: "m-month", expiry_value: "2026-12", expiry_precision: "month", quantity: 1 }),
+        batchRow({ id: "b-day", medicine_id: "m-day", expiry_value: "2026-12-13", expiry_precision: "day", quantity: 1 }),
+        batchRow({ id: "b-impossible", medicine_id: "m-impossible", expiry_value: "2026-02-30", expiry_precision: "unknown", quantity: 1 }),
+      ],
+    );
+
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/v1/exports/markdown",
+      ...authHeader(),
+      payload: {},
+    });
+    assert.equal(response.statusCode, 200);
+    const markdown = response.json().markdown;
+    const escaped =
+      "第一行 \\# 伪造\\|\\*\\*加粗\\*\\*\\`反引号\\`C:\\\\药盒 尾部🌿";
+    assert.ok(
+      markdown.includes(`有效期 ${escaped}（日期未记录，有效期未知）`),
+      "unknown expiry is escaped, readable and preserves original characters",
+    );
+    assert.equal(markdown.includes("\r"), false, "no bare CR may survive");
+    assert.equal(markdown.includes("第一行\n# 伪造"), false, "no raw newline injection");
+    assert.equal(markdown.includes("伪造|"), false, "no raw pipe injection");
+    assert.equal(markdown.includes("**加粗**"), false, "no raw emphasis injection");
+    assert.equal(Buffer.from(markdown, "utf8").toString("utf8"), markdown, "UTF-8 round trip is lossless");
+    assert.ok(markdown.includes("🌿"), "emoji survives export");
+
+    assert.ok(markdown.includes("有效期 2026-12（仅到月，本月到期（2026-12））"));
+    assert.equal(markdown.includes("有效期 2026-12-31"), false, "month expiry never invents a day in the expiry field");
+    assert.ok(markdown.includes("有效期 2026-12-13（到日，已过期（2026-12-13））"));
+    assert.ok(markdown.includes("有效期 2026-02-30（日期未记录，有效期未知）"));
+    assert.equal(markdown.includes("2026-03-02"), false, "impossible date is never normalized");
+  } finally {
+    await app.close();
+  }
+});
+
+test("matched leaflet summaries are hidden by default and included only with includeMatched=true", async () => {
+  const pool = createFakePool();
+  const gateway = createTestGateway({ "js-code-1": "openid-user-1" });
+  const app = await loggedInApp(pool, gateway);
+  try {
+    seedMedicines(
+      pool,
+      [
+        medicineRow({
+          id: "m-confirmed",
+          name: "已核对药",
+          leaflet_purpose_summary: "已核对用途摘要",
+          leaflet_review_status: "user_confirmed",
+          leaflet_source: "包装内说明书",
+        }),
+        medicineRow({
+          id: "m-matched",
+          name: "候选药",
+          leaflet_purpose_summary: "匹配用途摘要",
+          leaflet_review_status: "matched",
+          leaflet_source: "公开资料库",
+        }),
+        medicineRow({
+          id: "m-unverified",
+          name: "未核验药",
+          leaflet_purpose_summary: "未核验用途摘要",
+          leaflet_review_status: "unverified",
+          leaflet_source: "用户录入",
+        }),
+      ],
+      [
+        batchRow({ id: "b-confirmed", medicine_id: "m-confirmed" }),
+        batchRow({ id: "b-matched", medicine_id: "m-matched" }),
+        batchRow({ id: "b-unverified", medicine_id: "m-unverified" }),
+      ],
+    );
+
+    const byDefault = await app.inject({
+      method: "POST",
+      url: "/api/v1/exports/markdown",
+      ...authHeader(),
+      payload: {},
+    });
+    assert.equal(byDefault.statusCode, 200);
+    const defaultMarkdown = byDefault.json().markdown;
+    assert.ok(defaultMarkdown.includes("- 说明书摘要 本人已核对（来源：包装内说明书）："));
+    assert.ok(defaultMarkdown.includes("已核对用途摘要"));
+    assert.ok(defaultMarkdown.includes("- 说明书摘要：未核验（未对照包装内说明书核对前，不作为用药依据）"));
+    assert.equal(defaultMarkdown.includes("匹配用途摘要"), false, "matched summary must be hidden by default");
+    assert.equal(defaultMarkdown.includes("资料匹配"), false, "matched label must be hidden by default");
+    assert.equal(defaultMarkdown.includes("公开资料库"), false, "matched source must be hidden by default");
+    assert.equal(defaultMarkdown.includes("未核验用途摘要"), false, "unverified summary is never exported");
+    assert.equal(defaultMarkdown.includes("用户录入"), false, "unverified source is never exported");
+
+    const withMatched = await app.inject({
+      method: "POST",
+      url: "/api/v1/exports/markdown",
+      ...authHeader(),
+      payload: { includeMatched: true },
+    });
+    assert.equal(withMatched.statusCode, 200);
+    const matchedMarkdown = withMatched.json().markdown;
+    assert.ok(matchedMarkdown.includes("- 说明书摘要 资料匹配（来源：公开资料库）："));
+    assert.ok(matchedMarkdown.includes("匹配用途摘要"));
+    assert.ok(matchedMarkdown.includes("- 说明书摘要 本人已核对（来源：包装内说明书）："));
+    assert.ok(matchedMarkdown.includes("- 说明书摘要：未核验（未对照包装内说明书核对前，不作为用药依据）"));
+    assert.equal(matchedMarkdown.includes("未核验用途摘要"), false);
+  } finally {
+    await app.close();
+  }
+});
+
+test("includeMatched option is validated as boolean and unknown keys keep the existing ignore convention", async () => {
+  const pool = createFakePool();
+  const gateway = createTestGateway({ "js-code-1": "openid-user-1" });
+  const app = await loggedInApp(pool, gateway);
+  try {
+    seedMedicines(
+      pool,
+      [medicineRow({ id: "m-1" })],
+      [batchRow({ id: "b-1", medicine_id: "m-1" })],
+    );
+    for (const payload of [
+      { includeMatched: "true" },
+      { includeMatched: 1 },
+      { includeMatched: null },
+    ]) {
+      const rejected = await app.inject({
+        method: "POST",
+        url: "/api/v1/exports/markdown",
+        ...authHeader(),
+        payload,
+      });
+      assert.equal(rejected.statusCode, 400, `expected 400 for ${JSON.stringify(payload)}`);
+      assert.equal(rejected.json().error.code, "VALIDATION_ERROR");
+      assert.equal(rejected.json().error.message, "导出选项不合法");
+    }
+
+    const accepted = await app.inject({
+      method: "POST",
+      url: "/api/v1/exports/markdown",
+      ...authHeader(),
+      payload: { includeMatched: true, futureOption: "ignored-by-existing-convention" },
+    });
+    assert.equal(accepted.statusCode, 200);
+    assert.ok(accepted.json().markdown.startsWith("# 家庭药箱库存清单"));
+  } finally {
+    await app.close();
+  }
+});
+
+test("snapshot options freeze includeMatched; changed options are rejected with 400 and unknown snapshots with 404", async () => {
+  const pool = createFakePool();
+  const gateway = createTestGateway({ "js-code-1": "openid-user-1" });
+  const app = await loggedInApp(pool, gateway);
+  try {
+    seedMedicines(
+      pool,
+      [
+        medicineRow({
+          id: "m-matched",
+          name: "候选药",
+          leaflet_purpose_summary: "匹配用途摘要",
+          leaflet_review_status: "matched",
+          leaflet_source: "公开资料库",
+        }),
+      ],
+      [batchRow({ id: "b-matched", medicine_id: "m-matched" })],
+    );
+
+    const defaultSnapshot = await app.inject({
+      method: "POST",
+      url: "/api/v1/exports/snapshot",
+      ...authHeader(),
+      payload: {},
+    });
+    assert.equal(defaultSnapshot.statusCode, 200);
+    const snapshot = defaultSnapshot.json();
+    assert.equal(snapshot.options.includeMatched, false);
+    assert.equal(JSON.stringify(snapshot.medicines).includes("匹配用途摘要"), false);
+
+    const changed = await app.inject({
+      method: "POST",
+      url: "/api/v1/exports/markdown",
+      ...authHeader(),
+      payload: { snapshotId: snapshot.snapshotId, includeMatched: true },
+    });
+    assert.equal(changed.statusCode, 400);
+    assert.equal(changed.json().error.code, "VALIDATION_ERROR");
+    assert.equal(changed.json().error.message, "选项已变化，请重新生成导出快照");
+
+    const same = await app.inject({
+      method: "POST",
+      url: "/api/v1/exports/markdown",
+      ...authHeader(),
+      payload: { snapshotId: snapshot.snapshotId, includeMatched: false },
+    });
+    assert.equal(same.statusCode, 200);
+    assert.equal(same.json().markdown.includes("匹配用途摘要"), false);
+
+    const matchedSnapshotResponse = await app.inject({
+      method: "POST",
+      url: "/api/v1/exports/snapshot",
+      ...authHeader(),
+      payload: { includeMatched: true },
+    });
+    assert.equal(matchedSnapshotResponse.statusCode, 200);
+    const matchedSnapshot = matchedSnapshotResponse.json();
+    assert.equal(matchedSnapshot.options.includeMatched, true);
+    assert.ok(JSON.stringify(matchedSnapshot.medicines).includes("匹配用途摘要"));
+
+    const omittedButRequired = await app.inject({
+      method: "POST",
+      url: "/api/v1/exports/markdown",
+      ...authHeader(),
+      payload: { snapshotId: matchedSnapshot.snapshotId },
+    });
+    assert.equal(omittedButRequired.statusCode, 400, "omitting includeMatched defaults to false and rejects the matched snapshot");
+
+    const matchedMarkdown = await app.inject({
+      method: "POST",
+      url: "/api/v1/exports/markdown",
+      ...authHeader(),
+      payload: { snapshotId: matchedSnapshot.snapshotId, includeMatched: true },
+    });
+    assert.equal(matchedMarkdown.statusCode, 200);
+    assert.ok(matchedMarkdown.json().markdown.includes("说明书摘要 资料匹配"));
+    assert.ok(matchedMarkdown.json().markdown.includes("匹配用途摘要"));
+
+    const missing = await app.inject({
+      method: "POST",
+      url: "/api/v1/exports/markdown",
+      ...authHeader(),
+      payload: { snapshotId: "expired-or-unknown" },
+    });
+    assert.equal(missing.statusCode, 404);
+    assert.equal(missing.json().error.code, "NOT_FOUND");
+  } finally {
+    await app.close();
+  }
+});

@@ -59,11 +59,12 @@ test('manual create retries keep one operation key after an uncertain outcome',a
 });
 
 test('export formats reuse one authorized snapshot and changed options request a new one',async()=>{
- let snapshots=0;const calls=[];
- const {definition}=loadPage('pages/export-preview/export-preview.ts',{modules:{...auth,'../../services/api':{ApiError,api:{createExportSnapshot:async ()=>({snapshotId:'s'+(++snapshots),generatedAt:'2026-10-03',expiresAt:'later'}),exportMarkdown:async p=>{calls.push(p);return {markdown:'md',generatedAt:'now'}},exportCsv:async p=>{calls.push(p);return {content:'csv',fileName:'x.csv',mimeType:'text/csv'}},exportPdf:async p=>{calls.push(p);return {contentBase64:'JVBERg==',fileName:'x.pdf',mimeType:'application/pdf'}}}}}});
- const page=makePageContext(definition);await page.refresh();page.setData({format:'csv'});await page.refresh();page.setData({format:'pdf'});await page.refresh();
- assert.equal(snapshots,1);assert.deepEqual(calls.map(c=>c.snapshotId),['s1','s1','s1']);assert.ok(calls.every(c=>c.includePersonalDosage===false));
+ let snapshots=0;const calls=[];const snapshotPayloads=[];
+ const {definition}=loadPage('pages/export-preview/export-preview.ts',{modules:{...auth,'../../services/api':{ApiError,api:{createExportSnapshot:async p=>{snapshotPayloads.push(p);return {snapshotId:'s'+(++snapshots),generatedAt:'2026-10-03',expiresAt:'later'}},exportMarkdown:async p=>{calls.push(p);return {markdown:'md',generatedAt:'now'}},exportCsv:async p=>{calls.push(p);return {content:'csv',fileName:'x.csv',mimeType:'text/csv'}},exportPdf:async p=>{calls.push(p);return {contentBase64:'JVBERg==',fileName:'x.pdf',mimeType:'application/pdf'}}}}}});
+ const page=makePageContext(definition);assert.equal(page.data.includeMatched,false);assert.equal(typeof page.onToggleMatched,'function');await page.refresh();page.setData({format:'csv'});await page.refresh();page.setData({format:'pdf'});await page.refresh();
+ assert.equal(snapshots,1);assert.deepEqual(calls.map(c=>c.snapshotId),['s1','s1','s1']);assert.ok(calls.every(c=>c.includePersonalDosage===false));assert.ok(calls.every(c=>c.includeMatched===false));assert.ok(snapshotPayloads.every(p=>p.includeMatched===false));
  page.setData({includeStorageLocation:false});await page.refresh();assert.equal(snapshots,2);assert.equal(calls.at(-1).snapshotId,'s2');
+ page.setData({includeMatched:true});await page.refresh();assert.equal(snapshots,3);assert.equal(calls.at(-1).snapshotId,'s3');assert.equal(calls.at(-1).includeMatched,true);assert.equal(snapshotPayloads.at(-1).includeMatched,true);
 });
 
 test('uncertain create freezes attempted payload and form mutations until original retry resolves',async()=>{

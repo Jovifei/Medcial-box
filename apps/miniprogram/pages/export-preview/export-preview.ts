@@ -7,6 +7,7 @@ interface ExportOptions {
   includePersonalDosage: boolean;
   includeArchived: boolean;
   includeStorageLocation: boolean;
+  includeMatched: boolean;
 }
 interface ExportRequest {
   seq: number;
@@ -56,6 +57,7 @@ Page({
     includePersonalDosage: false,
     includeArchived: false,
     includeStorageLocation: true,
+    includeMatched: false,
     lastAction: "",
   },
   requestSeq: 0,
@@ -77,6 +79,7 @@ Page({
       includePersonalDosage: this.data.includePersonalDosage,
       includeArchived: this.data.includeArchived,
       includeStorageLocation: this.data.includeStorageLocation,
+      includeMatched: this.data.includeMatched,
     };
   },
   beginRequest(): ExportRequest {
@@ -157,6 +160,11 @@ Page({
   onToggleStorageLocation(event: { detail: { value: boolean } }): void {
     if (this.data.nativeActionPending) return;
     this.setData({ includeStorageLocation: event.detail.value });
+    this.refresh();
+  },
+  onToggleMatched(event: { detail: { value: boolean } }): void {
+    if (this.data.nativeActionPending) return;
+    this.setData({ includeMatched: event.detail.value });
     this.refresh();
   },
   async copyMarkdown(request: ExportRequest, markdown: string, fallback = false): Promise<void> {

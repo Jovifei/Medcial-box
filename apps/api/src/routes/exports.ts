@@ -9,7 +9,7 @@ import { renderCsvExport } from "../services/csv-export.js";
 import { renderPdfExport } from "../services/pdf-export.js";
 
 function optionsFor(body: Record<string, unknown>): MarkdownExportOptions {
- return { includePersonalDosage: body.includePersonalDosage === true, includeArchived: body.includeArchived === true, includeStorageLocation: body.includeStorageLocation !== false };
+ return { includePersonalDosage: body.includePersonalDosage === true, includeArchived: body.includeArchived === true, includeStorageLocation: body.includeStorageLocation !== false, includeMatched: body.includeMatched === true };
 }
 export async function registerExportRoutes(app: FastifyInstance, database: Database): Promise<void> {
  const store = new ExportSnapshotStore();
@@ -18,7 +18,7 @@ export async function registerExportRoutes(app: FastifyInstance, database: Datab
   app.post(`/api/v1/exports/${format}`, async (request, reply) => {
    const ctx = requireFamily(request, reply); if (ctx === null) return;
    const body = (request.body ?? {}) as Record<string, unknown>;
-   if (typeof body !== "object" || Array.isArray(body) || ["includePersonalDosage", "includeArchived", "includeStorageLocation"].some((key) => body[key] !== undefined && typeof body[key] !== "boolean")) return reply.code(400).send(errorBody("VALIDATION_ERROR", "导出选项不合法"));
+   if (typeof body !== "object" || Array.isArray(body) || ["includePersonalDosage", "includeArchived", "includeStorageLocation", "includeMatched"].some((key) => body[key] !== undefined && typeof body[key] !== "boolean")) return reply.code(400).send(errorBody("VALIDATION_ERROR", "导出选项不合法"));
    const options = optionsFor(body);
    let snapshot;
    if (body.snapshotId !== undefined) {

@@ -323,6 +323,7 @@ class ApiWorkflowRepository {
     bool includePersonalDosage = false,
     bool includeArchived = false,
     bool includeStorageLocation = true,
+    bool includeMatched = false,
   }) async {
     final result = await api.post(
       '/api/v1/exports/markdown',
@@ -330,6 +331,7 @@ class ApiWorkflowRepository {
         'includePersonalDosage': includePersonalDosage,
         'includeArchived': includeArchived,
         'includeStorageLocation': includeStorageLocation,
+        'includeMatched': includeMatched,
       },
     ) as Map<String, dynamic>;
     return result['markdown'] as String;
@@ -420,12 +422,14 @@ class ApiWorkflowRepository {
     required bool includePersonalDosage,
     required bool includeArchived,
     required bool includeStorageLocation,
+    bool includeMatched = false,
     String? snapshotId,
   }) async {
     final options = <String, dynamic>{
       'includePersonalDosage': includePersonalDosage,
       'includeArchived': includeArchived,
       'includeStorageLocation': includeStorageLocation,
+      'includeMatched': includeMatched,
     };
     if (snapshotId == null) {
       final snapshot = await api.post(

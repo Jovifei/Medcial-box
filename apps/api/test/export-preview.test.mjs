@@ -65,6 +65,20 @@ test('toggle clears old preview immediately, even when replacement fails', async
   assert.equal(h.page.data.markdown, ''); assert.equal(h.page.data.loading, false);
 });
 
+test('includeMatched defaults off and toggling it requests a fresh preview with the new option', async () => {
+  const h = harness();
+  const preview = h.page.refresh(); await tick();
+  assert.equal(h.requests[0].options.includeMatched, false);
+  h.respond(0, 'confirmed-only'); await preview;
+  assert.equal(h.page.data.markdown, 'confirmed-only');
+  h.page.onToggleMatched({ detail: { value: true } }); await tick();
+  assert.equal(h.page.data.includeMatched, true);
+  assert.equal(h.page.data.markdown, '');
+  assert.equal(h.requests[1].options.includeMatched, true);
+  h.respond(1, 'with-matched'); await tick();
+  assert.equal(h.page.data.markdown, 'with-matched');
+});
+
 test('toggle while writing prevents stale share and copy fallback', async () => {
   const h = harness(); const done = h.page.onShareFile(); await tick(); h.respond(0, 'private'); await tick();
   assert.equal(h.writes.length, 1);
