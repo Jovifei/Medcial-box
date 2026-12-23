@@ -44,6 +44,12 @@ export class ExportSnapshotStore {
   const entry = this.entries.get(id);
   return entry?.userId === userId && entry.familyId === familyId ? entry.snapshot : null;
  }
+ /** Returns the owning family for this user's snapshot without exposing it to others. */
+ ownerFamily(id: string, userId: string): string | null {
+  this.prune();
+  const entry = this.entries.get(id);
+  return entry?.userId === userId ? entry.familyId : null;
+ }
 }
 
 export async function readInventoryExportSnapshot(database: Database, userId: string, familyId: string, options: MarkdownExportOptions, now = new Date()): Promise<ExportMedicine[] | null> {

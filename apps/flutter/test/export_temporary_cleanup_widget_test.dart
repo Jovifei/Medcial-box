@@ -42,8 +42,12 @@ class FakePaths extends PathProviderPlatform {
 }
 
 class FakeShare {
+  FakeShare(this.temporaryDirectory);
+  final Directory Function() temporaryDirectory;
   final calls = <ShareParams>[];
   final contents = <String>[];
+  final pluginCopies = <String>[];
+  bool simulatePluginCopy = false;
   Completer<void>? entered;
   Completer<void>? gate;
   ShareResultStatus status = ShareResultStatus.success;
@@ -62,8 +66,19 @@ class FakeShare {
       text: args['text'] as String?,
     );
     calls.add(params);
-    expect(await File(params.files!.single.path).exists(), true);
-    contents.add(await File(params.files!.single.path).readAsString());
+    final shared = File(params.files!.single.path);
+    expect(await shared.exists(), true);
+    contents.add(await shared.readAsString());
+    if (simulatePluginCopy) {
+      // Mimic share_plus native caching: copy the handed-off file into
+      // cache/share_plus/<same name> while the share sheet is open.
+      final plugin = await Directory(
+        '${temporaryDirectory().path}/share_plus',
+      ).create(recursive: true);
+      final copy = File('${plugin.path}/${shared.uri.pathSegments.last}');
+      await copy.writeAsBytes(await shared.readAsBytes(), flush: true);
+      pluginCopies.add(copy.path);
+    }
     entered?.complete();
     await gate?.future;
     if (throws) throw PlatformException(code: 'synthetic-share-failure');
@@ -133,7 +148,7 @@ class SyntheticFilePicker extends FilePickerPlatform {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final paths = FakePaths();
-  final share = FakeShare();
+  final share = FakeShare(() => paths.directory);
   final picker = SyntheticFilePicker();
   FilePickerPlatform.instance = picker;
   PathProviderPlatform.instance = paths;
@@ -168,6 +183,8 @@ void main() {
         );
     share.calls.clear();
     share.contents.clear();
+    share.pluginCopies.clear();
+    share.simulatePluginCopy = false;
     share.entered = null;
     share.gate = null;
     share.throws = false;
@@ -396,6 +413,54 @@ void main() {
         },
       );
     }
+  }
+
+  for (final outcome in ['success', 'dismissed', 'throw']) {
+    testWidgets(
+      'S9: share_plus plugin cache copy is removed after $outcome while foreign files stay',
+      (tester) async {
+        await mount(tester);
+        share.simulatePluginCopy = true;
+        share.throws = outcome == 'throw';
+        share.status = outcome == 'dismissed'
+            ? ShareResultStatus.dismissed
+            : ShareResultStatus.success;
+        final plugin = Directory('${paths.directory.path}/share_plus');
+        await tester.runAsync(() async {
+          await plugin.create(recursive: true);
+          await File(
+            '${plugin.path}/foreign.pdf',
+          ).writeAsString('foreign');
+        });
+        await tester.runAsync(() => invoke(tester, false));
+        await tester.pump();
+        expect(share.pluginCopies, hasLength(1));
+        final copyPath = share.pluginCopies.single;
+        expect(await tester.runAsync(() => File(copyPath).exists()), false);
+        expect(
+          await tester.runAsync(
+            () => File('${plugin.path}/foreign.pdf').readAsString(),
+          ),
+          'foreign',
+        );
+        final leftovers = await tester.runAsync(
+          () async => plugin
+              .listSync()
+              .whereType<File>()
+              .map((file) => file.uri.pathSegments.last)
+              .toList(),
+        );
+        expect(leftovers, ['foreign.pdf']);
+        final ownedPath = share.calls.single.files!.single.path;
+        expect(await tester.runAsync(() => File(ownedPath).exists()), false);
+        if (outcome == 'throw') {
+          expect(find.text('未能打开分享，请稍后重试。'), findsOneWidget);
+        }
+        if (outcome == 'dismissed') {
+          expect(find.text('已取消分享。'), findsOneWidget);
+        }
+      },
+    );
   }
 
   for (final backup in [false, true]) {

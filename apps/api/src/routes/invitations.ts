@@ -37,6 +37,7 @@ export const INVITE_TTL_MS = 72 * 60 * 60 * 1000;
 
 const OWNER_ONLY_BODY = errorBody("OWNER_ONLY", "仅家庭 owner 可以执行此操作");
 const NOT_FOUND_BODY = errorBody("NOT_FOUND", "成员不存在或不在当前家庭中");
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function validateCode(raw: unknown): string | null {
   const code = typeof raw === "string" ? raw.trim() : "";
@@ -168,6 +169,9 @@ export async function registerInvitationRoutes(
       return reply.code(403).send(OWNER_ONLY_BODY);
     }
     const { memberId } = request.params as { memberId: string };
+    if (!UUID_PATTERN.test(memberId)) {
+      return reply.code(400).send(errorBody("VALIDATION_ERROR", "成员标识格式不正确"));
+    }
 
     // 与转让/退出共用家庭行锁串行化（审核修复 #5），事务内复核：
     // 自己仍是 owner、目标仍是普通成员，删除才生效。
@@ -210,6 +214,9 @@ export async function registerInvitationRoutes(
         if (removedUserId === "") {
           throw new TransactionConflictError(404, NOT_FOUND_BODY);
         }
+        // 与退出路径一致：先按家庭/成员/会话的锁顺序锁住被移除者的全部会话，
+        // 回退读取在成员删除之后执行，保证并行请求看到一致快照。
+        await tx.query("SELECT id FROM sessions WHERE user_id = $1 ORDER BY id FOR UPDATE", [removedUserId]);
         const careOwned = await tx.query(`SELECT id FROM care_profiles WHERE family_id=$1 AND linked_user_id IS NULL AND COALESCE(managed_by,created_by)=$2 AND archived_at IS NULL FOR UPDATE`, [ctx.familyId, removedUserId]);
         if ((careOwned.rowCount ?? 0) > 0) throw new TransactionConflictError(409, errorBody("CARE_HANDOVER_REQUIRED", "请先交接或归档本人管理的照护对象，再退出或移除成员"));
         const deleted = await deleteMemberById(tx, memberId, ctx.familyId);
@@ -230,6 +237,16 @@ export async function registerInvitationRoutes(
         await tx.query(`UPDATE medication_plans SET status='ended', version=version+1, updated_at=now()
           WHERE family_id=$1 AND care_profile_id IN (SELECT id FROM care_profiles WHERE family_id=$1 AND archived_at IS NOT NULL) AND status <> 'ended'`, [ctx.familyId]);
         await cancelDoseReminders(tx, "family_id=$1 AND plan_id IN (SELECT p.id FROM medication_plans p JOIN care_profiles c ON c.id=p.care_profile_id WHERE c.archived_at IS NOT NULL)", [ctx.familyId]);
+        // 移除成员后修复其所有会话中指向该家庭的失效 active_family_id（F-G2-02-02）：
+        // 回退到剩余成员关系中最早加入的家庭，否则置 NULL；其他家庭成员关系与数据原样保留。
+        const fallback = await tx.query<{ family_id: string }>(
+          "SELECT family_id FROM family_members WHERE user_id = $1 ORDER BY joined_at, id LIMIT 1",
+          [removedUserId],
+        );
+        await tx.query(
+          "UPDATE sessions SET active_family_id = $3 WHERE user_id = $1 AND active_family_id = $2",
+          [removedUserId, ctx.familyId, fallback.rows[0]?.family_id ?? null],
+        );
       });
       return reply.code(204).send();
     } catch (error) {
@@ -341,6 +358,9 @@ export async function registerInvitationRoutes(
       return reply.code(403).send(OWNER_ONLY_BODY);
     }
     const { memberId } = request.params as { memberId: string };
+    if (!UUID_PATTERN.test(memberId)) {
+      return reply.code(400).send(errorBody("VALIDATION_ERROR", "成员标识格式不正确"));
+    }
 
     try {
       return await database.withTransaction(async (tx) => {

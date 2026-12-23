@@ -291,23 +291,108 @@ void main() {
       );
     },
   );
-  test('plugin cache, pre-existing legacy exports and unrelated directories are not swept', () async {
-    final plugin = await Directory('${root.path}/share_plus').create();
-    final copy = await File('${plugin.path}/shared.md')
-        .writeAsString('native consumer copy');
-    final legacy = await File('${root.path}/medicine-inventory-old.md')
-        .writeAsString('legacy unregistered');
-    final files = store();
-    final owned = await files.create(
-      bytes: [1],
-      extension: 'md',
-      identityEpoch: 0,
+  test(
+    'share_plus app-named export copies are swept while foreign plugin and legacy files survive',
+    () async {
+      final plugin = await Directory('${root.path}/share_plus').create();
+      final foreign = await File('${plugin.path}/shared.md')
+          .writeAsString('native consumer copy');
+      final foreignInventory = await File(
+        '${plugin.path}/medicine-inventory-manual.pdf',
+      ).writeAsString('not an app generated name');
+      final stale = await File(
+        '${plugin.path}/medicine-inventory-${'a' * 32}.pdf',
+      ).writeAsString('stale plugin export copy');
+      final legacy = await File('${root.path}/medicine-inventory-old.md')
+          .writeAsString('legacy unregistered');
+      final files = store();
+      final owned = await files.create(
+        bytes: [1],
+        extension: 'md',
+        identityEpoch: 0,
+      );
+      // Plugin copies of this app's own generated export are removed on reset;
+      // unrelated plugin files and legacy root files are never touched.
+      final ownedPluginCopy = await File(
+        '${plugin.path}/${owned.file.uri.pathSegments.last}',
+      ).writeAsString('native copy of owned export');
+      await files.resetForIdentity();
+      expect(await owned.file.exists(), false);
+      expect(await stale.exists(), false);
+      expect(await ownedPluginCopy.exists(), false);
+      expect(await foreign.readAsString(), 'native consumer copy');
+      expect(
+        await foreignInventory.readAsString(),
+        'not an app generated name',
+      );
+      expect(await legacy.readAsString(), 'legacy unregistered');
+    },
+  );
+  test(
+    'startup recovery sweeps only app-named share_plus inventory copies',
+    () async {
+      final plugin = await Directory('${root.path}/share_plus').create();
+      final staleMd = await File(
+        '${plugin.path}/medicine-inventory-${'b' * 32}.md',
+      ).writeAsString('killed process copy');
+      final staleCsv = await File(
+        '${plugin.path}/medicine-inventory-${'c' * 32}.csv',
+      ).writeAsString('killed process copy');
+      final foreign = await File(
+        '${plugin.path}/medicine-inventory-${'d' * 32}.txt',
+      ).writeAsString('unexpected extension');
+      final backup = await File(
+        '${plugin.path}/medicine-cabinet-backup-${'e' * 32}.json',
+      ).writeAsString('foreign backup copy');
+      final files = store();
+      await files.initialize();
+      expect(await staleMd.exists(), false);
+      expect(await staleCsv.exists(), false);
+      expect(await foreign.readAsString(), 'unexpected extension');
+      expect(await backup.readAsString(), 'foreign backup copy');
+    },
+  );
+  for (final outcome in ['success', 'dismissed', 'throw']) {
+    test(
+      'handoff $outcome removes the exact share_plus copy created for this export',
+      () async {
+        final plugin = await Directory('${root.path}/share_plus').create();
+        final foreign = await File('${plugin.path}/other-app.pdf')
+            .writeAsString('foreign');
+        final files = store();
+        final owned = await files.create(
+          bytes: [1, 2],
+          extension: 'pdf',
+          identityEpoch: 0,
+        );
+        final copy = File(
+          '${plugin.path}/${owned.file.uri.pathSegments.last}',
+        );
+        Future<String> send(File file) async {
+          await copy.writeAsString('native plugin copy');
+          if (outcome == 'throw') {
+            throw StateError('synthetic share failure');
+          }
+          return outcome;
+        }
+
+        if (outcome == 'throw') {
+          await expectLater(
+            files.handoff(owned, isCurrent: () => true, send: send),
+            throwsA(isA<StateError>()),
+          );
+        } else {
+          expect(
+            await files.handoff(owned, isCurrent: () => true, send: send),
+            outcome,
+          );
+        }
+        expect(await copy.exists(), false);
+        expect(await owned.file.exists(), false);
+        expect(await foreign.readAsString(), 'foreign');
+      },
     );
-    await files.resetForIdentity();
-    expect(await owned.file.exists(), false);
-    expect(await copy.readAsString(), 'native consumer copy');
-    expect(await legacy.readAsString(), 'legacy unregistered');
-  });
+  }
   test('native result survives cleanup failure, which remains separately retryable', () async {
     if (!await requireSymbolicLinks()) return;
     final files = store();

@@ -4,7 +4,7 @@
 // - 每个受保护请求在 preHandler 中解析 Bearer 令牌并注入 request.auth。
 import { createHash, randomBytes } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import type { AuthContext, Database } from "../types.js";
+import type { ApiErrorBody, AuthContext, Database } from "../types.js";
 import { errorBody, toIso } from "../types.js";
 import {
   asMemberRole,
@@ -21,6 +21,15 @@ declare module "fastify" {
   }
   interface FastifyRequest {
     auth: AuthContext | null;
+    /**
+     * Set only for export requests whose family scope failed the per-request
+     * membership re-check. The export route may answer 403 for a snapshot the
+     * caller still owns under that family; every other case keeps the 404.
+     */
+    familyScopeRejection: {
+      candidateFamilyId: string;
+      body: ApiErrorBody;
+    } | null;
   }
 }
 
@@ -88,6 +97,7 @@ export async function registerAuth(
   database: Database,
 ): Promise<void> {
   app.decorateRequest("auth", null);
+  app.decorateRequest("familyScopeRejection", null);
   app.addHook("preHandler", async (request, reply) => authenticateRequest(request, reply, database));
 }
 
@@ -135,9 +145,26 @@ export async function authenticateRequest(
   // Selection remains session-scoped; every supplied scope is reauthorized.
   const familyId = requestedFamily ?? session.active_family_id;
   const membership = familyId ? await findMembershipInFamily(database, session.user_id, familyId) : null;
+  let familyScopeRejection: FastifyRequest["familyScopeRejection"] = null;
+  const isExportRequest = request.method === "POST" && path.startsWith("/api/v1/exports/");
   if (requestedFamily && membership === null) {
-    reply.code(404).send(errorBody("FAMILY_NOT_FOUND", "当前成员关系不存在")); return;
+    const rejection = {
+      candidateFamilyId: requestedFamily,
+      body: errorBody("FAMILY_NOT_FOUND", "当前成员关系不存在"),
+    };
+    // Export routes need the request to reach the handler so a still-owned
+    // snapshot for a removed membership can map to 403; no family data is read.
+    if (isExportRequest) familyScopeRejection = rejection;
+    else {
+      reply.code(404).send(rejection.body); return;
+    }
+  } else if (!requestedFamily && familyId && membership === null && isExportRequest) {
+    familyScopeRejection = {
+      candidateFamilyId: familyId,
+      body: errorBody("FAMILY_NOT_FOUND", "尚未创建或加入家庭"),
+    };
   }
+  request.familyScopeRejection = familyScopeRejection;
   request.auth = {
     userId: session.user_id,
     sessionId: session.id,

@@ -325,7 +325,9 @@ Page({
     let quantity: number | null = null;
     if (!data.quantityUnknown) {
       const raw = data.quantity.trim();
-      const unit = UNIT_VALUES[data.conversionUnitIndex] ?? "tablet";
+      // 数量精度按库存数量自身的单位判定（与 medicine-edit 一致）；
+      // 换算单位只适用于每包装换算数，不能决定数量是否允许小数。
+      const unit = UNIT_VALUES[data.unitIndex] ?? "other";
       if (unit === "ml") {
         // 毫升最多 3 位小数；保存前归一到定点，避免浮点尾数入库。
         if (!isNonNegativeDecimalQuantity(raw)) {
