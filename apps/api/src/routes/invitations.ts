@@ -9,6 +9,7 @@
 // - POST /api/v1/families/members/{id}/transfer-ownership 仅 owner；目标必须是本家庭的普通成员；
 //   事务内双方角色互换，任一失败整体回滚。
 import { randomBytes } from "node:crypto";
+import { canJoinFirstFamily, disabled } from "../release-profile.js";
 import type { FastifyInstance } from "fastify";
 import type { Database } from "../types.js";
 import { errorBody, toIso, TransactionConflictError } from "../types.js";
@@ -133,6 +134,9 @@ export async function registerInvitationRoutes(
         const invite = lookup.rows[0];
         if (!invite) throw new TransactionConflictError(404, errorBody("NOT_FOUND", "邀请码无效或已被撤销"));
         await tx.query("SELECT id FROM families WHERE id = $1 FOR UPDATE", [invite.family_id]);
+        if (app.firstRelease && !await canJoinFirstFamily(tx, auth.userId, invite.family_id)) {
+          throw new TransactionConflictError(403, disabled);
+        }
         let membership = await findMembershipInFamily(tx, auth.userId, invite.family_id);
         if (invite.used_at !== null && (invite.used_by !== auth.userId || membership === null)) {
           throw new TransactionConflictError(410, errorBody("INVITATION_USED", "邀请码已被使用"));

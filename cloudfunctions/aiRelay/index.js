@@ -32,6 +32,10 @@ async function logUsage(entry) {
 }
 
 exports.main = async (event) => {
+  const profile = process.env.MEDBOX_RELEASE_PROFILE;
+  if (profile !== undefined && profile !== "internal") {
+    return { success: false, code: "FORBIDDEN", error: "首发版本未开放此功能" };
+  }
   const wxContext = cloud.getWXContext() || {};
   const openid = wxContext.OPENID || "";
   const parsed = validateRequest(event);

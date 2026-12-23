@@ -127,6 +127,60 @@ test("real PostgreSQL: isolated migrations, CRUD, privacy and deterministic cont
       assert.equal(actual.find((row) => row.user_id === group.owner.id)?.role, "member");
     }
 
+    await t.test("G2-07 first release serializes create and join without consuming refused invitations", async () => {
+      const locked = await buildServer({ database, firstRelease: true, wechatGateway: gateway, logger: false });
+      const send = (u, path, payload, familyId) => locked.inject({
+        method: payload === undefined ? "GET" : "POST", url: "/api/v1" + path,
+        headers: { authorization: "Bearer " + u.token, ...(familyId ? { "x-family-id": familyId } : {}) }, payload,
+      });
+      try {
+        const a = await user("127.0.0.93");
+        const b = await user("127.0.0.93");
+        const c = await user("127.0.0.93");
+        const created = await Promise.all(["A", "B"].map(name => send(a, "/families", { name })));
+        assert.deepEqual(created.map(r => r.statusCode).sort(), [201, 403]);
+        const first = created.find(r => r.statusCode === 201).json().family.id;
+        const second = status(await send(b, "/families", { name: "C" }), 201).family.id;
+        status(await send(a, "/medicines", { name: "首发手填", batches: [batch()] }), 201);
+        status(await send(a, "/medicines", undefined, first), 200);
+        assert.match(status(await send(a, "/exports/markdown", {}), 200).markdown, /首发手填/);
+        const counts = async () => (await pool.query(`SELECT
+          (SELECT count(*) FROM families) AS families,
+          (SELECT count(*) FROM medicines) AS medicines,
+          (SELECT count(*) FROM care_profiles) AS care,
+          (SELECT count(*) FROM wechat_subscription_grants) AS subscriptions,
+          (SELECT count(*) FROM reminder_deliveries) AS reminders,
+          (SELECT count(*) FROM dose_reminder_deliveries) AS doses,
+          (SELECT count(*) FROM backup_restore_previews) AS previews`)).rows[0];
+        const before = await counts();
+        for (const [path, input] of [
+          ["/care-profiles", { displayName: "测试" }],
+          ["/notifications/subscribe", { acceptedTemplateIds: ["synthetic-reminder-template"] }],
+          ["/backups/restore", { confirmed: true }],
+          ["/recognitions/medicine", {}],
+          ["/families", { name: "不可新增" }],
+        ]) status(await send(a, path, input), 403);
+        assert.deepEqual(await counts(), before);
+        status(await send(a, "/medicines", undefined, second), 403);
+        status(await send(a, "/families/" + second + "/switch", {}), 403);
+        const code = status(await send(b, "/families/invitations", {}), 201).invitationCode;
+        const accept = "/families/invitations/accept";
+        status(await send(a, accept, { code }), 403);
+        assert.equal((await roles(second)).length, 1);
+        status(await send(c, accept, { code }), 200);
+        status(await send(c, accept, { code }), 200);
+        assert.equal((await roles(second)).length, 2);
+        assert.equal((await roles(first)).length, 1);
+        assert.equal((await roles(first))[0].user_id, a.id);
+        const d = await user("127.0.0.93");
+        const invite = status(await send(a, "/families/invitations", {}), 201).invitationCode;
+        const race = await Promise.all([send(d, accept, { code: invite }), send(d, "/families", { name: "并发" })]);
+        assert.equal(race.filter(r => r.statusCode === 403).length, 1);
+        assert.equal(race.filter(r => [200, 201].includes(r.statusCode)).length, 1);
+        assert.equal((await pool.query("SELECT id FROM family_members WHERE user_id = $1", [d.id])).rowCount, 1);
+      } finally { await locked.close(); }
+    });
+
     await t.test("AUD-01/14 real PG: field-only edits preserve physical inventory, tags, barcode, and reject stale versions", async () => {
       const { owner } = await family(0, "127.0.0.88");
       const original = status(await request(owner, "POST", "/medicines", {

@@ -1,3 +1,4 @@
+import { firstReleaseEnabled } from "./release-profile.js";
 import { buildServer } from "./app.js";
 import { createDatabaseAdapter, createDatabasePool } from "./db.js";
 import { applyMigrations } from "./db/migrations.js";
@@ -9,6 +10,7 @@ import { PrivatePhotoStore } from "./services/private-photo-store.js";
 import { installGracefulShutdown } from "./lifecycle.js";
 
 async function main(): Promise<void> {
+  const firstRelease = firstReleaseEnabled();
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl && !process.env.PGHOST) {
     throw new Error("Configure DATABASE_URL or the PGHOST/PGUSER/PGPASSWORD/PGDATABASE variables.");
@@ -26,7 +28,7 @@ async function main(): Promise<void> {
     const reminderConfig = createDefaultReminderTemplateConfig();
     const reminderSender = new WechatSubscribeMessageSender(reminderConfig);
     const privatePhotoStore = new PrivatePhotoStore();
-    const app = await buildServer({ database, reminderTemplateConfig: reminderConfig, privatePhotoStore });
+    const app = await buildServer({ database, firstRelease, reminderTemplateConfig: reminderConfig, privatePhotoStore });
     let stopReminderScheduler: (() => void) | null = null;
     let stopDoseReminderScheduler: (() => void) | null = null;
     let stopLeafletPhotoCleanup: (() => void) | null = null;
@@ -44,12 +46,14 @@ async function main(): Promise<void> {
     // Local development defaults to loopback; containers set API_HOST=0.0.0.0.
     const host = process.env.API_HOST ?? "127.0.0.1";
     await app.listen({ host, port });
-    stopReminderScheduler = startReminderScheduler(database, reminderSender, reminderConfig, {
-      warn: (message) => app.log.warn(message),
-    });
-    stopDoseReminderScheduler = startDoseReminderScheduler(database, reminderSender, reminderConfig, {
-      warn: (message) => app.log.warn(message),
-    });
+    if (!firstRelease) {
+      stopReminderScheduler = startReminderScheduler(database, reminderSender, reminderConfig, {
+        warn: (message) => app.log.warn(message),
+      });
+      stopDoseReminderScheduler = startDoseReminderScheduler(database, reminderSender, reminderConfig, {
+        warn: (message) => app.log.warn(message),
+      });
+    }
     stopLeafletPhotoCleanup = startLeafletPhotoCleanup(database, privatePhotoStore, (message) => app.log.warn(message));
   } catch (error) {
     await closePool();

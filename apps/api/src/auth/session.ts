@@ -2,6 +2,7 @@
 // - 明文令牌由 crypto.randomBytes 生成，仅在登录响应出现一次；
 // - 数据库只存 sha256 哈希与过期时间；
 // - 每个受保护请求在 preHandler 中解析 Bearer 令牌并注入 request.auth。
+import { disabled } from "../release-profile.js";
 import { createHash, randomBytes } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { ApiErrorBody, AuthContext, Database } from "../types.js";
@@ -143,6 +144,10 @@ export async function authenticateRequest(
   }
   // Explicit request scope freezes in-flight writes to their original family.
   // Selection remains session-scoped; every supplied scope is reauthorized.
+  if (request.server.firstRelease && requestedFamily && requestedFamily !== session.active_family_id) {
+    reply.code(403).send(disabled);
+    return;
+  }
   const familyId = requestedFamily ?? session.active_family_id;
   const membership = familyId ? await findMembershipInFamily(database, session.user_id, familyId) : null;
   let familyScopeRejection: FastifyRequest["familyScopeRejection"] = null;

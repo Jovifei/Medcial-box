@@ -1,4 +1,5 @@
 // 家庭端点：多家庭列表、显式切换和当前家庭查询。
+import { canJoinFirstFamily, disabled } from "../release-profile.js";
 import type { FastifyInstance } from "fastify";
 import type { Database } from "../types.js";
 import { errorBody, toIso } from "../types.js";
@@ -32,13 +33,15 @@ export async function registerFamilyRoutes(
       return reply.code(400).send(errorBody("VALIDATION_ERROR", "家庭名称不能为空"));
     }
 
-    // 多家庭阶段：允许同一账号拥有多个 membership，不再用旧单家庭预检阻断。
-    const { family, membership } = await database.withTransaction(async tx => {
+    const created = await database.withTransaction(async tx => {
+      if (app.firstRelease && !await canJoinFirstFamily(tx, auth.userId)) return null;
       const family = await insertFamily(tx, name, auth.userId);
       const membership = await insertFamilyMember(tx, family.id, auth.userId, "owner");
       await selectSessionFamily(tx, auth.userId, auth.sessionId, family.id);
       return { family, membership };
     });
+    if (!created) return reply.code(403).send(disabled);
+    const { family, membership } = created;
     return reply.code(201).send({
       family: { id: family.id, name: family.name },
       membership: {
@@ -57,7 +60,7 @@ export async function registerFamilyRoutes(
 
     const families = await listFamilyContextsByUserId(database, auth.userId);
     return {
-      families: families.map((family) => ({
+      families: families.filter(f => !app.firstRelease || f.family_id === auth.familyId).map((family) => ({
         familyId: family.family_id,
         name: family.name,
         role: asMemberRole(family.role),
