@@ -503,7 +503,8 @@ void main() {
       ];
       await f.accepted();
       await _mount(tester, f);
-      expect(find.text('提醒事项 2 种'), findsOneWidget);
+      // Two low stocks and two unknown inventories. Missing ingredients are separate.
+      expect(find.text('提醒事项 4 种'), findsOneWidget);
       await tester.tap(find.byTooltip('筛选与排序'));
       await _pump(tester);
       await tester.tap(find.widgetWithText(AppleListRow, '库存不足'));
@@ -511,7 +512,7 @@ void main() {
       await tester.tap(find.text('完成'));
       await _pump(tester);
       expect(find.text('低库存样本'), findsOneWidget);
-      expect(find.text('提醒事项 2 种'), findsNothing);
+      expect(find.text('提醒事项 4 种'), findsNothing);
       expect(find.text('用完'), findsOneWidget);
       expect(find.text('数量未知样本'), findsNothing);
       await tester.tap(find.byTooltip('筛选与排序'));

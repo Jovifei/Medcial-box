@@ -344,7 +344,9 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
       if (current()) {
         setState(() {
           family = values[1] as FamilyRecord;
-          attention = items;
+          attention = items == null
+              ? null
+              : inventoryChecks(values[0] as List<MedicineRecord>, items);
           attentionUnavailable = items == null;
           failure = null;
           loading = false;

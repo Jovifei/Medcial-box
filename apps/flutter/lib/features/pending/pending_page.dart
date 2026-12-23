@@ -45,27 +45,6 @@ class _PendingPageState extends State<PendingPage> {
     }
   }
 
-  List<Map<String, dynamic>> _inventoryChecks(List<MedicineRecord> medicines) {
-    final result = <Map<String, dynamic>>[];
-    for (final medicine in medicines.where((m) => !m.isArchived)) {
-      final batches = activeInventoryBatches(medicine);
-      void add(String type, String message) => result.add({
-        'type': type,
-        'medicineId': medicine.id,
-        'medicineName': medicine.name,
-        'message': message,
-      });
-      if (batches.any((b) => b.isExpired)) add('expired', '有已过期批次');
-      if (batches.any(isExpiringBatch)) add('expiry_due', '有临期批次');
-      final exhausted = medicineIsExhausted(medicine);
-      if (exhausted || (batches.isNotEmpty && medicine.stockStatus == 'low')) {
-        add('low_stock', exhausted ? '已用完' : '库存不足');
-      }
-      if (inventoryNeedsCheck(medicine)) add('needs_check', '核对余量或效期');
-    }
-    return result;
-  }
-
   int _loadSequence = 0;
 
   @override
@@ -105,9 +84,10 @@ class _PendingPageState extends State<PendingPage> {
           settings = values[1] as FamilySettingsRecord;
           restock = values[2] as List<Map<String, dynamic>>;
           stocktake = values[3] as Map<String, dynamic>?;
-          pending =
-              values[4] as List<Map<String, dynamic>>? ??
-              _inventoryChecks(values[0] as List<MedicineRecord>);
+          pending = inventoryChecks(
+            values[0] as List<MedicineRecord>,
+            values[4] as List<Map<String, dynamic>>? ?? const [],
+          );
           ready = true;
           failure = null;
         });

@@ -21,6 +21,7 @@ Future<void> _mount(
   String location, {
   List<Map<String, Object?>> pending = const [],
   bool restricted = false,
+  bool withChecks = false,
   List<Map<String, Object?>> families = const [],
   void Function()? onSwitch,
 }) async {
@@ -80,7 +81,9 @@ Future<void> _mount(
               : {},
         '/api/v1/medicines' => {
           'medicines': [
-            if (restricted) {'id': 'fixture', 'name': '本地待核对', 'batches': []},
+            if (restricted || withChecks)
+              {'id': 'fixture', 'name': '本地待核对', 'batches': []},
+            if (withChecks) {'id': 'known', 'name': '接口待核对', 'batches': []},
           ],
         },
         '/api/v1/families/current' => {
@@ -211,6 +214,45 @@ void main() {
       expect(find.text('资料待补充'), findsNothing);
     },
   );
+
+  testWidgets('attention fills gaps without duplicating the server check', (
+    tester,
+  ) async {
+    await _mount(
+      tester,
+      '/home',
+      withChecks: true,
+      pending: [
+        {
+          'medicineId': 'known',
+          'type': 'needs_check',
+          'medicineName': '接口待核对',
+          'message': '保留服务端原因',
+        },
+      ],
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('risk-unknown')),
+        matching: find.text('2'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('提醒事项 2 种'), findsOneWidget);
+    await tester.tap(find.text('关注'));
+    await tester.pumpAndSettle();
+    expect(find.text('需关注 2 种'), findsOneWidget);
+    final filter = find.byKey(const ValueKey('attention-待核对'));
+    expect(
+      find.descendant(of: filter, matching: find.text('2')),
+      findsOneWidget,
+    );
+    await tester.tap(filter);
+    await tester.pumpAndSettle();
+    expect(find.text('保留服务端原因'), findsOneWidget);
+    expect(find.text('核对余量或效期'), findsOneWidget);
+    expect(find.text('本地待核对'), findsOneWidget);
+  });
 
   testWidgets('attention works without the first-release reminder endpoint', (
     tester,
