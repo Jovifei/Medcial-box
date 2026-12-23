@@ -4,12 +4,13 @@ import test from 'node:test';
 import { setImmediate } from 'node:timers';
 import vm from 'node:vm';
 import ts from 'typescript';
+import { loadService } from '../../miniprogram/test/runtime.mjs';
 
 const source = readFileSync(new URL('../../miniprogram/pages/export-preview/export-preview.ts', import.meta.url), 'utf8');
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 const tick = () => new Promise(resolve => setImmediate(resolve));
 function deferred() { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; }
-function harness({ unavailable = false, auth, cleanupFailures = 0 } = {}) {
+function harness({ unavailable = false, auth, cleanupFailures = 0, storage = new Map(), files = new Set(), scopeKey } = {}) {
   const requests = [], copies = [], writes = [], shares = [], toasts = [], removed = [];
   let page;
   class ApiError extends Error {}
@@ -17,17 +18,28 @@ function harness({ unavailable = false, auth, cleanupFailures = 0 } = {}) {
     env: { USER_DATA_PATH: '/sandbox' },
     showToast: value => toasts.push(value), showModal() {}, navigateBack() {},
     setClipboardData: value => copies.push(value),
-    getFileSystemManager: () => ({ writeFile: value => writes.push(value), unlink: value => {
-      removed.push(value);
-      if (cleanupFailures-- > 0) value.fail({ errMsg: 'file in use' });
-      else value.success();
-    } }),
+    getStorageSync: key => storage.get(key),
+    setStorageSync: (key, value) => storage.set(key, structuredClone(value)),
+    removeStorageSync: key => storage.delete(key),
+    getFileSystemManager: () => ({
+      writeFile: value => { writes.push(value); files.add(value.filePath); },
+      unlink: value => {
+        removed.push(value);
+        if (cleanupFailures-- > 0) value.fail({ errMsg: 'file in use' });
+        else { files.delete(value.filePath); value.success(); }
+      },
+    }),
     ...(unavailable ? {} : { shareFileMessage: value => shares.push(value) }),
   };
+  const sessionScope = { scopedStorageKey: kind => scopeKey ? scopeKey(kind) : kind + ':synthetic-user:synthetic-family' };
+  const temporaryShareFiles = loadService('services/temporary-share-files.ts', {
+    wx, modules: { './session-scope': sessionScope },
+  });
   vm.runInNewContext(compiled, {
     exports: {}, wx, Page: value => { page = value; },
     require: name => name.endsWith('/auth') ? { ensureLoggedIn: () => auth?.promise ?? Promise.resolve() } :
-      name.endsWith('/session-scope') ? { scopedStorageKey: kind => kind + ':synthetic-user:synthetic-family' } : {
+      name.endsWith('/session-scope') ? sessionScope :
+      name.endsWith('/temporary-share-files') ? temporaryShareFiles : {
       ApiError,
       captureSessionIdentity: () => ({ token: 'synthetic-session', generation: 1 }),
       isCurrentSession: identity => identity.token === 'synthetic-session' && identity.generation === 1,
@@ -36,7 +48,7 @@ function harness({ unavailable = false, auth, cleanupFailures = 0 } = {}) {
   });
   page.setData = value => Object.assign(page.data, value);
   const respond = (index, markdown = 'public') => requests[index].resolve({ markdown, generatedAt: 'now' });
-  return { page, requests, copies, writes, shares, toasts, removed, respond };
+  return { page, requests, copies, writes, shares, toasts, removed, respond, storage, files, temporaryShareFiles };
 }
 
 for (const action of ['onCopy', 'onShareFile']) {
@@ -214,4 +226,135 @@ test('failed temporary file cleanup warns and retries on next show', async () =>
   const showing = h.page.onShow(); await tick(); h.respond(1); await showing;
   assert.equal(h.removed.length, 2);
   assert.equal(h.removed[0].filePath, h.removed[1].filePath);
+});
+
+const EXPORT_SCOPE_KEY = 'temporary-export-files:synthetic-user:synthetic-family';
+const SHARE_SCOPE_KEY = 'temporary-shared-files:synthetic-user:synthetic-family';
+
+test('export temp file is durably registered under the export scope only and cleaned after share', async () => {
+  const h = harness();
+  const done = h.page.onShareFile(); await tick(); h.respond(0); await tick();
+  const filePath = h.writes[0].filePath;
+  assert.match(filePath, /^\/sandbox\/home-medicine-share-export-\d+-\d+\.md$/);
+  assert.deepEqual(h.storage.get(EXPORT_SCOPE_KEY), [filePath]);
+  assert.equal(h.storage.get(SHARE_SCOPE_KEY), undefined);
+  h.writes[0].success(); await tick(); h.shares[0].success(); await done;
+  assert.equal(h.files.has(filePath), false);
+  assert.deepEqual(h.storage.get(EXPORT_SCOPE_KEY), []);
+  assert.deepEqual(h.removed.map(value => value.filePath), [filePath]);
+});
+
+test('export killed while share is open leaves no file after cold-start page recovery', async () => {
+  const storage = new Map(), files = new Set();
+  const first = harness({ storage, files });
+  const killed = first.page.onShareFile(); await tick(); first.respond(0); await tick();
+  first.writes[0].success(); await tick();
+  const filePath = first.writes[0].filePath;
+  assert.equal(first.shares.length, 1);
+  assert.deepEqual(storage.get(EXPORT_SCOPE_KEY), [filePath]);
+  assert.equal(files.has(filePath), true);
+  // Process killed with the native share panel open: no share callback, finally never ran.
+  assert.equal(typeof killed.then, 'function');
+  const restarted = harness({ storage, files });
+  await restarted.page.onShow(); await tick();
+  assert.equal(files.has(filePath), false);
+  assert.deepEqual(storage.get(EXPORT_SCOPE_KEY), []);
+  assert.equal(restarted.removed.some(value => value.filePath === filePath), true);
+  restarted.respond(0); await tick();
+});
+
+test('export recovery never deletes unregistered files or another ownership namespace', async () => {
+  const storage = new Map(), files = new Set();
+  const seed = harness({ storage, files });
+  const exportPath = '/sandbox/home-medicine-share-export-123456789012-1.md';
+  const backupPath = '/sandbox/home-medicine-share-backup-123456789012.json';
+  const unrelated = '/sandbox/personal-note.md';
+  const exportScope = seed.temporaryShareFiles.temporaryExportScope();
+  files.add(exportPath); files.add(backupPath); files.add(unrelated);
+  assert.equal(seed.temporaryShareFiles.registerTemporaryShareFile(exportPath, exportScope), true);
+  assert.equal(seed.temporaryShareFiles.registerTemporaryShareFile(backupPath), true);
+  const restarted = harness({ storage, files });
+  await restarted.page.onShow(); await tick();
+  assert.equal(files.has(exportPath), false);
+  assert.equal(files.has(backupPath), true);
+  assert.equal(files.has(unrelated), true);
+  assert.deepEqual(storage.get(exportScope), []);
+  assert.deepEqual(storage.get(SHARE_SCOPE_KEY), [backupPath]);
+  restarted.respond(0); await tick();
+});
+
+test('household switch during write still cleans the original export receipt and never shares', async () => {
+  let actor = 'A';
+  const h = harness({ scopeKey: kind => `${kind}:${actor}` });
+  const done = h.page.onShareFile(); await tick(); h.respond(0); await tick();
+  const filePath = h.writes[0].filePath;
+  assert.deepEqual(h.storage.get('temporary-export-files:A'), [filePath]);
+  actor = 'B';
+  h.writes[0].success(); await tick();
+  assert.equal(h.shares.length, 0);
+  await done;
+  assert.equal(h.files.has(filePath), false);
+  assert.deepEqual(h.storage.get('temporary-export-files:A'), []);
+  assert.equal(h.removed.some(value => value.filePath === filePath), true);
+});
+
+test('export cleanup failure keeps the durable receipt and warns without claiming success', async () => {
+  const h = harness({ cleanupFailures: 1 });
+  const done = h.page.onShareFile(); await tick(); h.respond(0); await tick();
+  const filePath = h.writes[0].filePath;
+  h.writes[0].success(); await tick(); h.shares[0].success(); await done;
+  assert.match(h.page.data.lastAction, /清理失败/);
+  assert.equal(h.toasts.at(-1).icon, 'none');
+  assert.equal(h.files.has(filePath), true);
+  assert.deepEqual(h.storage.get(EXPORT_SCOPE_KEY), [filePath]);
+  const showing = h.page.onShow(); await tick(); h.respond(1); await showing; await tick();
+  assert.equal(h.files.has(filePath), false);
+  assert.deepEqual(h.storage.get(EXPORT_SCOPE_KEY), []);
+  assert.deepEqual(h.removed.map(value => value.filePath), [filePath, filePath]);
+});
+
+test('app cold launch sweeps durable export leftovers without touching backup ownership', async () => {
+  const storage = new Map(), files = new Set(), removed = [];
+  const exportPath = '/sandbox/home-medicine-share-export-123456789012-1.md';
+  const backupPath = '/sandbox/home-medicine-share-backup-123456789012.json';
+  files.add(exportPath); files.add(backupPath);
+  const sessionScope = { scopedStorageKey: kind => `${kind}:persisted-user:persisted-family` };
+  const wx = {
+    env: { USER_DATA_PATH: '/sandbox' },
+    getStorageSync: key => storage.get(key),
+    setStorageSync: (key, value) => storage.set(key, structuredClone(value)),
+    removeStorageSync: key => storage.delete(key),
+    showToast() {}, showModal() {}, navigateBack() {},
+    setClipboardData: value => value.success(),
+    getFileSystemManager: () => ({
+      unlink: value => {
+        removed.push(value.filePath);
+        if (files.delete(value.filePath)) value.success();
+        else value.fail({ errMsg: 'ENOENT' });
+      },
+    }),
+  };
+  const helpers = loadService('services/temporary-share-files.ts', {
+    wx, modules: { './session-scope': sessionScope },
+  });
+  const exportScope = helpers.temporaryExportScope();
+  assert.equal(helpers.registerTemporaryShareFile(exportPath, exportScope), true);
+  assert.equal(helpers.registerTemporaryShareFile(backupPath), true);
+  const appSource = readFileSync(new URL('../../miniprogram/app.ts', import.meta.url), 'utf8');
+  const appCompiled = ts.transpileModule(appSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  let app;
+  vm.runInNewContext(appCompiled, {
+    exports: {}, wx, console, App: value => { app = value; },
+    require: name => name.endsWith('/ai-api') ? { initAiCloud() {} } :
+      name.endsWith('/app-update') ? { showReleaseNotesIfNeeded() {}, watchForUpdates() {} } :
+      name.endsWith('/temporary-share-files') ? helpers :
+      (() => { throw new Error(`Unexpected app import: ${name}`); })(),
+  });
+  assert.equal(typeof app.onLaunch, 'function');
+  app.onLaunch(); await tick(); await tick();
+  assert.equal(files.has(exportPath), false);
+  assert.equal(files.has(backupPath), true);
+  assert.deepEqual(storage.get(exportScope), []);
+  assert.deepEqual(storage.get(helpers.temporaryShareScope()), [backupPath]);
+  assert.deepEqual(removed, [exportPath]);
 });

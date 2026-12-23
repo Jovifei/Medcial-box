@@ -107,7 +107,7 @@ test("real PostgreSQL: isolated migrations, CRUD, privacy and deterministic cont
       owner.membershipId = created.membership.id;
       const members = [];
       for (let i = 0; i < memberCount; i++) {
-        const member = await user();
+        const member = await user(remoteAddress);
         const invite = status(await request(owner, "POST", "/families/invitations"), 201);
         const accepted = status(await request(member, "POST", "/families/invitations/accept", { code: invite.invitationCode }), 200);
         member.membershipId = accepted.membership.id;
@@ -710,6 +710,38 @@ test("real PostgreSQL: isolated migrations, CRUD, privacy and deterministic cont
       status(await request(owner, "PUT", `/medicines/${med.id}`, stale), 409);
       const after = status(await request(owner, "GET", `/medicines/${med.id}`), 200);
       assert.deepEqual(after, before);
+    });
+
+    await t.test("G2-02: revocation invalidates owned snapshots and resets the stored session family", async () => {
+      const group = await family(1, "127.0.0.91");
+      const member = group.members[0];
+      const other = await family(0, "127.0.0.92");
+      const fallback = other.owner;
+      const invite = status(await request(group.owner, "POST", "/families/invitations"), 201);
+      const joined = status(await request(fallback, "POST", "/families/invitations/accept", { code: invite.invitationCode }), 200);
+      const before = await roles(group.id);
+      for (const [method, suffix] of [["DELETE", ""], ["POST", "/transfer-ownership"]]) {
+        const invalid = await request(group.owner, method, "/families/members/not-a-uuid" + suffix);
+        assert.equal(status(invalid, 400).error.code, "VALIDATION_ERROR");
+      }
+      assert.deepEqual(await roles(group.id), before);
+      await createMedicine(group.owner, [batch()], "撤权前样例");
+      const active = async (id) => (await pool.query("SELECT active_family_id FROM sessions WHERE user_id = $1", [id])).rows;
+      for (const [who, membershipId, next] of [[member, member.membershipId, null], [fallback, joined.membership.id, other.id]]) {
+        const snapshot = status(await request(who, "POST", "/exports/snapshot", {}), 200);
+        assert.equal(snapshot.medicines[0].name, "撤权前样例");
+        assert.deepEqual(await active(who.id), [{ active_family_id: group.id }]);
+        status(await request(group.owner, "DELETE", "/families/members/" + membershipId), 204);
+        assert.deepEqual(await active(who.id), [{ active_family_id: next }]);
+        for (const format of ["markdown", "csv", "pdf"]) {
+          const stale = await request(who, "POST", "/exports/" + format, { snapshotId: snapshot.snapshotId });
+          assert.equal(status(stale, 403).error.code, "FORBIDDEN");
+          assert.doesNotMatch(stale.body, /撤权前样例/);
+        }
+        const current = await request(who, "GET", "/families/current");
+        if (next === null) status(current, 404);
+        else assert.equal(status(current, 200).family.id, next);
+      }
     });
 
     await t.test("single-use invite race rolls back losing inserted membership", async () => {
