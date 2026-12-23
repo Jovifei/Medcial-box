@@ -23,6 +23,13 @@
       </view>
       <switch checked="{{includeStorageLocation}}" disabled="{{nativeActionPending}}" bindchange="onToggleStorageLocation" />
     </view>
+    <view class="row option-row">
+      <view>
+        <view class="option-title">包含资料匹配的说明书摘要</view>
+        <view class="hint">默认关闭；开启后额外导出"资料匹配"的说明书摘要，默认仅导出"本人已核对"，"未核验"始终只提示不输出摘要。</view>
+      </view>
+      <switch checked="{{includeMatched}}" disabled="{{nativeActionPending}}" bindchange="onToggleMatched" />
+    </view>
   </view>
 
   <view class="card">

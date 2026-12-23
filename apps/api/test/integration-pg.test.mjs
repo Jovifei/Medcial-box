@@ -107,7 +107,7 @@ test("real PostgreSQL: isolated migrations, CRUD, privacy and deterministic cont
       owner.membershipId = created.membership.id;
       const members = [];
       for (let i = 0; i < memberCount; i++) {
-        const member = await user();
+        const member = await user(remoteAddress);
         const invite = status(await request(owner, "POST", "/families/invitations"), 201);
         const accepted = status(await request(member, "POST", "/families/invitations/accept", { code: invite.invitationCode }), 200);
         member.membershipId = accepted.membership.id;
@@ -126,6 +126,60 @@ test("real PostgreSQL: isolated migrations, CRUD, privacy and deterministic cont
       assert.deepEqual(actual.filter((row) => row.role === "owner"), [{ user_id: winner.id, role: "owner" }]);
       assert.equal(actual.find((row) => row.user_id === group.owner.id)?.role, "member");
     }
+
+    await t.test("G2-07 first release serializes create and join without consuming refused invitations", async () => {
+      const locked = await buildServer({ database, firstRelease: true, wechatGateway: gateway, logger: false });
+      const send = (u, path, payload, familyId) => locked.inject({
+        method: payload === undefined ? "GET" : "POST", url: "/api/v1" + path,
+        headers: { authorization: "Bearer " + u.token, ...(familyId ? { "x-family-id": familyId } : {}) }, payload,
+      });
+      try {
+        const a = await user("127.0.0.93");
+        const b = await user("127.0.0.93");
+        const c = await user("127.0.0.93");
+        const created = await Promise.all(["A", "B"].map(name => send(a, "/families", { name })));
+        assert.deepEqual(created.map(r => r.statusCode).sort(), [201, 403]);
+        const first = created.find(r => r.statusCode === 201).json().family.id;
+        const second = status(await send(b, "/families", { name: "C" }), 201).family.id;
+        status(await send(a, "/medicines", { name: "首发手填", batches: [batch()] }), 201);
+        status(await send(a, "/medicines", undefined, first), 200);
+        assert.match(status(await send(a, "/exports/markdown", {}), 200).markdown, /首发手填/);
+        const counts = async () => (await pool.query(`SELECT
+          (SELECT count(*) FROM families) AS families,
+          (SELECT count(*) FROM medicines) AS medicines,
+          (SELECT count(*) FROM care_profiles) AS care,
+          (SELECT count(*) FROM wechat_subscription_grants) AS subscriptions,
+          (SELECT count(*) FROM reminder_deliveries) AS reminders,
+          (SELECT count(*) FROM dose_reminder_deliveries) AS doses,
+          (SELECT count(*) FROM backup_restore_previews) AS previews`)).rows[0];
+        const before = await counts();
+        for (const [path, input] of [
+          ["/care-profiles", { displayName: "测试" }],
+          ["/notifications/subscribe", { acceptedTemplateIds: ["synthetic-reminder-template"] }],
+          ["/backups/restore", { confirmed: true }],
+          ["/recognitions/medicine", {}],
+          ["/families", { name: "不可新增" }],
+        ]) status(await send(a, path, input), 403);
+        assert.deepEqual(await counts(), before);
+        status(await send(a, "/medicines", undefined, second), 403);
+        status(await send(a, "/families/" + second + "/switch", {}), 403);
+        const code = status(await send(b, "/families/invitations", {}), 201).invitationCode;
+        const accept = "/families/invitations/accept";
+        status(await send(a, accept, { code }), 403);
+        assert.equal((await roles(second)).length, 1);
+        status(await send(c, accept, { code }), 200);
+        status(await send(c, accept, { code }), 200);
+        assert.equal((await roles(second)).length, 2);
+        assert.equal((await roles(first)).length, 1);
+        assert.equal((await roles(first))[0].user_id, a.id);
+        const d = await user("127.0.0.93");
+        const invite = status(await send(a, "/families/invitations", {}), 201).invitationCode;
+        const race = await Promise.all([send(d, accept, { code: invite }), send(d, "/families", { name: "并发" })]);
+        assert.equal(race.filter(r => r.statusCode === 403).length, 1);
+        assert.equal(race.filter(r => [200, 201].includes(r.statusCode)).length, 1);
+        assert.equal((await pool.query("SELECT id FROM family_members WHERE user_id = $1", [d.id])).rowCount, 1);
+      } finally { await locked.close(); }
+    });
 
     await t.test("AUD-01/14 real PG: field-only edits preserve physical inventory, tags, barcode, and reject stale versions", async () => {
       const { owner } = await family(0, "127.0.0.88");
@@ -710,6 +764,38 @@ test("real PostgreSQL: isolated migrations, CRUD, privacy and deterministic cont
       status(await request(owner, "PUT", `/medicines/${med.id}`, stale), 409);
       const after = status(await request(owner, "GET", `/medicines/${med.id}`), 200);
       assert.deepEqual(after, before);
+    });
+
+    await t.test("G2-02: revocation invalidates owned snapshots and resets the stored session family", async () => {
+      const group = await family(1, "127.0.0.91");
+      const member = group.members[0];
+      const other = await family(0, "127.0.0.92");
+      const fallback = other.owner;
+      const invite = status(await request(group.owner, "POST", "/families/invitations"), 201);
+      const joined = status(await request(fallback, "POST", "/families/invitations/accept", { code: invite.invitationCode }), 200);
+      const before = await roles(group.id);
+      for (const [method, suffix] of [["DELETE", ""], ["POST", "/transfer-ownership"]]) {
+        const invalid = await request(group.owner, method, "/families/members/not-a-uuid" + suffix);
+        assert.equal(status(invalid, 400).error.code, "VALIDATION_ERROR");
+      }
+      assert.deepEqual(await roles(group.id), before);
+      await createMedicine(group.owner, [batch()], "撤权前样例");
+      const active = async (id) => (await pool.query("SELECT active_family_id FROM sessions WHERE user_id = $1", [id])).rows;
+      for (const [who, membershipId, next] of [[member, member.membershipId, null], [fallback, joined.membership.id, other.id]]) {
+        const snapshot = status(await request(who, "POST", "/exports/snapshot", {}), 200);
+        assert.equal(snapshot.medicines[0].name, "撤权前样例");
+        assert.deepEqual(await active(who.id), [{ active_family_id: group.id }]);
+        status(await request(group.owner, "DELETE", "/families/members/" + membershipId), 204);
+        assert.deepEqual(await active(who.id), [{ active_family_id: next }]);
+        for (const format of ["markdown", "csv", "pdf"]) {
+          const stale = await request(who, "POST", "/exports/" + format, { snapshotId: snapshot.snapshotId });
+          assert.equal(status(stale, 403).error.code, "FORBIDDEN");
+          assert.doesNotMatch(stale.body, /撤权前样例/);
+        }
+        const current = await request(who, "GET", "/families/current");
+        if (next === null) status(current, 404);
+        else assert.equal(status(current, 200).family.id, next);
+      }
     });
 
     await t.test("single-use invite race rolls back losing inserted membership", async () => {

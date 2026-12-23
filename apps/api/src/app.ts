@@ -1,4 +1,5 @@
 import Fastify from "fastify";
+import { firstReleaseEnabled, registerReleaseProfile } from "./release-profile.js";
 import type { FastifyError, FastifyReply, FastifyRequest } from "fastify";
 import type { Database } from "./types.js";
 import { errorBody } from "./types.js";
@@ -34,6 +35,7 @@ export interface BuildServerOptions {
   medicineCatalogProvider?: MedicineCatalogProvider;
   reminderTemplateConfig?: ReminderTemplateConfig;
   privatePhotoStore?: PrivatePhotoStore;
+  firstRelease?: boolean;
   logger?: boolean;
 }
 
@@ -50,6 +52,7 @@ export async function buildServer(options: BuildServerOptions) {
     return reply.code(500).send(errorBody("INTERNAL_ERROR", "服务暂时不可用，请稍后重试"));
   });
 
+  registerReleaseProfile(app, options.firstRelease ?? firstReleaseEnabled());
   await registerHealthRoutes(app, options.database);
   await registerAuth(app, options.database);
   // Non-health pilot evidence remains behind the auth lifecycle boundary.

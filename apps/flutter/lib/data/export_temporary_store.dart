@@ -70,6 +70,15 @@ class ExportProcessCoordinator {
        _deleteFile = deleteFile ?? _delete;
 
   static final application = ExportProcessCoordinator();
+  // share_plus copies shared files into <cache>/share_plus/<name> on Android.
+  // Only this app's generated export names (from the ownership journal format)
+  // may ever be removed from that plugin directory; everything else survives.
+  static final RegExp _ownedExportName = RegExp(
+    r'^(medicine-inventory-[0-9a-f]{32}\.(md|csv|pdf)|medicine-cabinet-backup-[0-9a-f]{32}\.json)$',
+  );
+  static final RegExp _pluginInventoryCopyName = RegExp(
+    r'^medicine-inventory-[0-9a-f]{32}\.(md|csv|pdf)$',
+  );
   static final _random = Random.secure();
   static String _nonce() => List.generate(
     16,
@@ -155,6 +164,16 @@ class ExportProcessCoordinator {
         );
       }
     }
+    if (issues.isEmpty) {
+      // 启动清理：只清 cache/share_plus 下本应用导出命名的插件副本。
+      try {
+        await _sweepPluginCopies();
+      } catch (_) {
+        issues.add(
+          const ExportRecoveryIssue(ExportRecoveryIssueKind.cleanupFailed),
+        );
+      }
+    }
     _recoveryIssues = List.unmodifiable(issues);
     if (issues.isNotEmpty) throw ExportRecoveryException(issues);
     _initialized = true;
@@ -185,6 +204,46 @@ class ExportProcessCoordinator {
         await _type(_root!.path) != FileSystemEntityType.directory ||
         await _root!.resolveSymbolicLinks() != _root!.path) {
       throw const _AmbiguousExportOwnership('临时目录已变化，无法安全清理。');
+    }
+  }
+
+  /// Remove the plugin cache copy produced by sharing exactly this owned file.
+  /// The name must match the ownership journal's generated export names.
+  Future<void> _removePluginCopy(String name) async {
+    if (!_ownedExportName.hasMatch(name)) return;
+    final root = _root;
+    if (root == null) return;
+    await _checkRoot();
+    final directory = Directory('${root.path}/share_plus');
+    final directoryType = await _type(directory.path);
+    if (directoryType == FileSystemEntityType.notFound) return;
+    if (directoryType != FileSystemEntityType.directory) {
+      throw const _AmbiguousExportOwnership('插件缓存目录已变化，无法安全清理。');
+    }
+    final copy = File('${directory.path}/$name');
+    final copyType = await _type(copy.path);
+    if (copyType == FileSystemEntityType.notFound) return;
+    if (copyType != FileSystemEntityType.file) {
+      throw const _AmbiguousExportOwnership('插件缓存路径已变化，无法安全清理。');
+    }
+    await _deleteFile(copy);
+  }
+
+  /// Startup/identity-reset sweep limited to app-generated inventory exports
+  /// inside cache/share_plus. Foreign files, links and non-directories survive.
+  Future<void> _sweepPluginCopies({String? keep}) async {
+    final root = _root;
+    if (root == null) return;
+    await _checkRoot();
+    final directory = Directory('${root.path}/share_plus');
+    final directoryType = await _type(directory.path);
+    if (directoryType != FileSystemEntityType.directory) return;
+    await for (final entity in directory.list(followLinks: false)) {
+      if (entity.uri.pathSegments.isEmpty) continue;
+      final name = entity.uri.pathSegments.last;
+      if (name == keep || !_pluginInventoryCopyName.hasMatch(name)) continue;
+      if (await _type(entity.path) != FileSystemEntityType.file) continue;
+      await _deleteFile(File(entity.path));
     }
   }
 
@@ -270,10 +329,29 @@ class ExportProcessCoordinator {
     }
   }
 
-  Future<void> resetForIdentity() {
+  Future<void> resetForIdentity() async {
     _identityEpoch++;
     // Increment before fallible initialization, waiting writes, or filesystem IO.
-    return Future.wait(_files.toList().map(release));
+    final keep = _activeHandoff?._record.name;
+    Object? releaseError;
+    StackTrace? releaseStack;
+    try {
+      await Future.wait(_files.toList().map(release));
+    } catch (error, stack) {
+      releaseError = error;
+      releaseStack = stack;
+    }
+    if (_root != null) {
+      try {
+        await _sweepPluginCopies(keep: keep);
+      } catch (_) {
+        // Best effort on reset: the active handoff removes its exact copy after
+        // returning and startup recovery retries any app-named leftovers.
+      }
+    }
+    if (releaseError != null) {
+      Error.throwWithStackTrace(releaseError, releaseStack!);
+    }
   }
 
   Future<void> release(OwnedExportFile owned) {
@@ -495,6 +573,15 @@ class ExportTemporaryStore {
         await release(owned);
       } catch (error) {
         owned._cleanupError = error;
+      }
+      try {
+        // Clean the plugin cache copy created while the share sheet was open,
+        // whether the share completed, was dismissed, or failed.
+        await _process._removePluginCopy(owned._record.name);
+      } catch (error) {
+        owned._cleanupError ??= error is ExportTemporaryException
+            ? error
+            : const ExportTemporaryException('插件缓存未能清理，请检查本机存储后重试。');
       }
     }
   }

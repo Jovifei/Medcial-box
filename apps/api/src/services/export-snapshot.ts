@@ -44,6 +44,12 @@ export class ExportSnapshotStore {
   const entry = this.entries.get(id);
   return entry?.userId === userId && entry.familyId === familyId ? entry.snapshot : null;
  }
+ /** Returns the owning family for this user's snapshot without exposing it to others. */
+ ownerFamily(id: string, userId: string): string | null {
+  this.prune();
+  const entry = this.entries.get(id);
+  return entry?.userId === userId ? entry.familyId : null;
+ }
 }
 
 export async function readInventoryExportSnapshot(database: Database, userId: string, familyId: string, options: MarkdownExportOptions, now = new Date()): Promise<ExportMedicine[] | null> {
@@ -57,6 +63,18 @@ export async function readInventoryExportSnapshot(database: Database, userId: st
   for (const row of rows) {
    const summary: ExportMedicine = toMedicineSummary(row, batches.filter((batch) => batch.medicine_id === row.id).map((batch) => toBatchSummary(batch, now)), now);
    if (options.includePersonalDosage) summary.dosageNotes = (await listVisibleNotes(tx, row.id, familyId, userId)).map((note) => ({ userId: note.user_id, isMine: note.user_id === userId, content: note.content }));
+   // DEC-02：快照本身也会返回给客户端，因此说明书摘要边界必须在冻结前落到数据层。
+   // 默认仅保留 user_confirmed 摘要；matched 仅在显式 includeMatched=true 时保留；unverified 只保留核对状态。
+   const includeLeafletSummary =
+    summary.leaflet.reviewStatus === "user_confirmed" ||
+    (options.includeMatched === true && summary.leaflet.reviewStatus === "matched");
+   if (!includeLeafletSummary) {
+    summary.leaflet = {
+     ...summary.leaflet,
+     purposeSummary: null, packageUsageSummary: null, contraindicationsSummary: null,
+     precautionsSummary: null, source: null,
+    };
+   }
    // Omitting locations is a property of the frozen data, not just rendering.
    if (!options.includeStorageLocation) summary.batches = summary.batches.map((batch) => ({ ...batch, storageLocation: null }));
    medicines.push(summary);

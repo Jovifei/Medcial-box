@@ -196,6 +196,9 @@ const reviewedSourceTrees = new Set([
   // 2026-12-02 independent review: cabinet and detail presentation, plus synthetic regressions.
   // Native, filesystem, network and component inventories match the preceding reviewed tree.
   'eca67cb1f9bf77a90e4736c945c9cb99d0f053d6',
+  // G2 export recovery, explicit matched summaries and unit validation.
+  // Reviewed against eca67cb1: same wx/fs inventory, routes and components.
+  'e8a14402975454e733e779cd6fe670f3a4458f76',
 ]);
 const reviewedComponents = new Map([
   ['business-nav', 'components/business-nav/business-nav'],

@@ -571,16 +571,64 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
               ],
               ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 48),
-                child: CupertinoSearchTextField(
-                  controller: searchController,
-                  onChanged: (value) => setState(() => keyword = value.trim()),
-                  placeholder: '搜索药名、成分或存放位置',
-                  style: AppType.body,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 14,
-                  ),
-                  itemSize: 18,
+                child: ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: searchController,
+                  builder: (context, textValue, _) {
+                    // D1：自带清除按钮的命中区仅 18dp。隐藏它，改用右侧
+                    // 48x48 覆盖按钮承接同一图标位置（图标中心距输入框右缘
+                    // 14dp）与清除行为；后缀原占的 23dp 由右内边距补回，
+                    // 文字排版与原来一致。
+                    final hasText = textValue.text.isNotEmpty;
+                    final iconSize = MediaQuery.textScalerOf(context).scale(18);
+                    return Stack(
+                      children: [
+                        CupertinoSearchTextField(
+                          controller: searchController,
+                          onChanged: (value) =>
+                              setState(() => keyword = value.trim()),
+                          placeholder: '搜索药名、成分或存放位置',
+                          style: AppType.body,
+                          padding: EdgeInsets.fromLTRB(
+                            8,
+                            14,
+                            hasText ? 13 + iconSize : 8,
+                            14,
+                          ),
+                          itemSize: 18,
+                          suffixMode: OverlayVisibilityMode.never,
+                        ),
+                        if (hasText)
+                          Positioned.fill(
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: SizedBox(
+                                width: 48,
+                                height: 48,
+                                child: CupertinoButton(
+                                  key: const Key('cabinet-search-clear'),
+                                  padding: EdgeInsets.zero,
+                                  minimumSize: const Size(48, 48),
+                                  alignment: Alignment.centerRight,
+                                  onPressed: () {
+                                    searchController.clear();
+                                    setState(() => keyword = '');
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(right: 5),
+                                    child: Icon(
+                                      CupertinoIcons.xmark_circle_fill,
+                                      size: iconSize,
+                                      color: CupertinoColors.secondaryLabel
+                                          .resolveFrom(context),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
                 ),
               ),
               if (widget.repository.medicines.isNotEmpty)

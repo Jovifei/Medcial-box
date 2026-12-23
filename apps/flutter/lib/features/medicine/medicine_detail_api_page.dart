@@ -484,8 +484,11 @@ class _MedicineDetailApiPageState extends State<MedicineDetailApiPage> {
       '药品详情',
       actions: [
         CupertinoButton(
+          key: const Key('medicine-detail-more'),
           padding: EdgeInsets.zero,
-          minimumSize: Size.zero,
+          // 命中区/语义框 48x48（导航栏收敛为 48x44）；图标贴右缘，位置不变。
+          minimumSize: const Size(48, 48),
+          alignment: Alignment.centerRight,
           onPressed: submitting ? null : _showMoreActions,
           child: const Icon(CupertinoIcons.ellipsis_circle, size: 22),
         ),

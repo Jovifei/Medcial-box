@@ -17,6 +17,11 @@ import {
 
 const OWNER_TOKEN = "1".repeat(64);
 const MEMBER_TOKEN = "2".repeat(64);
+// 成员路由入口校验 UUID（MEDBOX-20261223-01 / F-G2-02-03）；测试使用合法 UUID 路径参数。
+const MEMBER_UUID = "00000000-0000-4000-8000-000000000002";
+const SELF_UUID = "00000000-0000-4000-8000-000000000001";
+const OTHER_OWNER_UUID = "00000000-0000-4000-8000-000000000009";
+const MISSING_UUID = "00000000-0000-4000-8000-000000000404";
 
 async function twoUserApp(pool) {
   const gateway = createTestGateway({
@@ -408,13 +413,13 @@ test("owner removing a member revokes access for that member's existing token im
 
     const removal = await app.inject({
       method: "DELETE",
-      url: "/api/v1/families/members/membership-2",
+      url: `/api/v1/families/members/${MEMBER_UUID}`,
       ...ownerHeader(),
     });
     assert.equal(removal.statusCode, 204);
 
     const removalCall = pool.callsMatching(/DELETE FROM family_members/)[0];
-    assert.deepEqual(removalCall.params, ["membership-2", "family-1"]);
+    assert.deepEqual(removalCall.params, [MEMBER_UUID, "family-1"]);
 
     // 被移除成员的原令牌：成员关系查不到 → 404 FAMILY_NOT_FOUND（会话不撤销，从设计文档）。
     sessions.removeMembership("user-2");
@@ -483,7 +488,7 @@ test("non-owner cannot remove members; owner/self and owner removal are forbidde
     });
     const selfRemoval = await app.inject({
       method: "DELETE",
-      url: "/api/v1/families/members/membership-1",
+      url: `/api/v1/families/members/${SELF_UUID}`,
       ...ownerHeader(),
     });
     assert.equal(selfRemoval.statusCode, 403);
@@ -496,7 +501,7 @@ test("non-owner cannot remove members; owner/self and owner removal are forbidde
     });
     const ownerRemoval = await app.inject({
       method: "DELETE",
-      url: "/api/v1/families/members/membership-9",
+      url: `/api/v1/families/members/${OTHER_OWNER_UUID}`,
       ...ownerHeader(),
     });
     assert.equal(ownerRemoval.statusCode, 403);
@@ -506,7 +511,7 @@ test("non-owner cannot remove members; owner/self and owner removal are forbidde
     pool.always(/FROM family_members WHERE id/, { rows: [], rowCount: 0 });
     const missing = await app.inject({
       method: "DELETE",
-      url: "/api/v1/families/members/membership-404",
+      url: `/api/v1/families/members/${MISSING_UUID}`,
       ...ownerHeader(),
     });
     assert.equal(missing.statusCode, 404);
@@ -736,7 +741,7 @@ test("owner transfer swaps roles in one transaction and the ex-owner can leave",
 
     const response = await app.inject({
       method: "POST",
-      url: "/api/v1/families/members/membership-2/transfer-ownership",
+      url: `/api/v1/families/members/${MEMBER_UUID}/transfer-ownership`,
       ...ownerHeader(),
     });
     assert.equal(response.statusCode, 200);
@@ -796,7 +801,7 @@ test("transfer rejects self-target and unknown members", async () => {
     });
     const selfResponse = await app.inject({
       method: "POST",
-      url: "/api/v1/families/members/membership-1/transfer-ownership",
+      url: `/api/v1/families/members/${SELF_UUID}/transfer-ownership`,
       ...ownerHeader(),
     });
     assert.equal(selfResponse.statusCode, 400);
@@ -805,7 +810,7 @@ test("transfer rejects self-target and unknown members", async () => {
     pool.on(/FROM family_members WHERE id = \$1 AND family_id/, { rows: [], rowCount: 0 });
     const missing = await app.inject({
       method: "POST",
-      url: "/api/v1/families/members/membership-x/transfer-ownership",
+      url: `/api/v1/families/members/${MISSING_UUID}/transfer-ownership`,
       ...ownerHeader(),
     });
     assert.equal(missing.statusCode, 404);

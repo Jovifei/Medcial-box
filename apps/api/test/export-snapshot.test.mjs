@@ -14,6 +14,7 @@ test("snapshot freezes options and data for all formats without reading inventor
   assert.equal(created.statusCode,200,created.body); const snap=created.json();
   assert.equal(snap.medicines[0].batches[0].quantity,12.5);
   assert.equal(snap.options.includePersonalDosage,false);
+  assert.equal(snap.options.includeMatched,false);
   assert.equal(pool.callsMatching(/FROM dosage_notes/).length,0);
   assert.equal(pool.callsMatching(/SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY/).length,1);
   const inventoryCalls=pool.callsMatching(/FROM medicines WHERE family_id/).length;
@@ -36,7 +37,7 @@ test("snapshot freezes options and data for all formats without reading inventor
 
 test('snapshot expiry, identity boundary and capacity preserve immutable private data', async () => {
  const {ExportSnapshotStore}=await import('../dist/services/export-snapshot.js');
- let now=0; const store=new ExportSnapshotStore(()=>now,1); const options={includePersonalDosage:false,includeArchived:false,includeStorageLocation:true};
+ let now=0; const store=new ExportSnapshotStore(()=>now,1); const options={includePersonalDosage:false,includeArchived:false,includeStorageLocation:true,includeMatched:false};
  const first=store.put('user','family',[],options);
  assert.equal(store.get(first.snapshotId,'other','family'),null);
  assert.equal(store.get(first.snapshotId,'user','other'),null);
@@ -51,4 +52,69 @@ test('CSV protects formula prefixes including controls, quotes and newlines', as
  assert.equal(csvCell('\u0000\t=SUM(1)'), '"\'\u0000\t=SUM(1)"');
  assert.equal(csvCell('药"名\n第二行'),'"药""名\n第二行"');
  assert.equal(csvCell('普通药品'),'"普通药品"');
+});
+
+test('DEC-02 leaflet boundary is enforced in frozen snapshots and includes matched only when requested', async () => {
+ const pool=createFakePool(); const app=await createApp(pool,createTestGateway({"js-code-1":"openid-user-1"}));
+ await login(app,pool,{membership:membershipRow()});
+ pool.always(/FROM medicines WHERE family_id/,{rows:[
+  medicineRow({id:'m-confirmed',name:'已核对药',leaflet_purpose_summary:'已核对用途摘要',leaflet_source:'包装内说明书',leaflet_review_status:'user_confirmed'}),
+  medicineRow({id:'m-matched',name:'候选药',leaflet_purpose_summary:'匹配用途摘要',leaflet_source:'公开资料库',leaflet_review_status:'matched'}),
+  medicineRow({id:'m-unverified',name:'未核验药',leaflet_purpose_summary:'未核验用途摘要',leaflet_source:'用户录入',leaflet_review_status:'unverified'}),
+ ],rowCount:3});
+ pool.always(/FROM medicine_batches WHERE family_id/,{rows:[
+  batchRow({id:'b-confirmed',medicine_id:'m-confirmed'}),
+  batchRow({id:'b-matched',medicine_id:'m-matched'}),
+  batchRow({id:'b-unverified',medicine_id:'m-unverified'}),
+ ],rowCount:3});
+ try {
+  const defaultResponse=await app.inject({method:'POST',url:'/api/v1/exports/snapshot',...authHeader(),payload:{}});
+  assert.equal(defaultResponse.statusCode,200,defaultResponse.body);
+  const defaultSnap=defaultResponse.json();
+  assert.equal(defaultSnap.options.includeMatched,false);
+  const defaultById=Object.fromEntries(defaultSnap.medicines.map((medicine)=>[medicine.id,medicine]));
+  assert.equal(defaultById['m-confirmed'].leaflet.purposeSummary,'已核对用途摘要');
+  assert.equal(defaultById['m-confirmed'].leaflet.source,'包装内说明书');
+  assert.equal(defaultById['m-matched'].leaflet.reviewStatus,'matched');
+  assert.equal(defaultById['m-matched'].leaflet.purposeSummary,null);
+  assert.equal(defaultById['m-matched'].leaflet.packageUsageSummary,null);
+  assert.equal(defaultById['m-matched'].leaflet.contraindicationsSummary,null);
+  assert.equal(defaultById['m-matched'].leaflet.precautionsSummary,null);
+  assert.equal(defaultById['m-matched'].leaflet.source,null);
+  assert.equal(defaultById['m-unverified'].leaflet.reviewStatus,'unverified');
+  assert.equal(defaultById['m-unverified'].leaflet.purposeSummary,null);
+  assert.equal(defaultById['m-unverified'].leaflet.source,null);
+  assert.equal(JSON.stringify(defaultSnap).includes('匹配用途摘要'),false);
+  assert.equal(JSON.stringify(defaultSnap).includes('未核验用途摘要'),false);
+  assert.equal(JSON.stringify(defaultSnap).includes('公开资料库'),false);
+  assert.equal(JSON.stringify(defaultSnap).includes('用户录入'),false);
+
+  const defaultMarkdown=await app.inject({method:'POST',url:'/api/v1/exports/markdown',...authHeader(),payload:{snapshotId:defaultSnap.snapshotId}});
+  assert.equal(defaultMarkdown.statusCode,200,defaultMarkdown.body);
+  assert.equal(defaultMarkdown.json().markdown.includes('匹配用途摘要'),false);
+  assert.equal(defaultMarkdown.json().markdown.includes('未核验用途摘要'),false);
+
+  const matchedResponse=await app.inject({method:'POST',url:'/api/v1/exports/snapshot',...authHeader(),payload:{includeMatched:true}});
+  assert.equal(matchedResponse.statusCode,200,matchedResponse.body);
+  const matchedSnap=matchedResponse.json();
+  assert.equal(matchedSnap.options.includeMatched,true);
+  const matchedById=Object.fromEntries(matchedSnap.medicines.map((medicine)=>[medicine.id,medicine]));
+  assert.equal(matchedById['m-matched'].leaflet.purposeSummary,'匹配用途摘要');
+  assert.equal(matchedById['m-matched'].leaflet.source,'公开资料库');
+  assert.equal(matchedById['m-unverified'].leaflet.purposeSummary,null);
+  assert.equal(matchedById['m-unverified'].leaflet.source,null);
+  assert.equal(matchedById['m-confirmed'].leaflet.purposeSummary,'已核对用途摘要');
+
+  const matchedMarkdown=await app.inject({method:'POST',url:'/api/v1/exports/markdown',...authHeader(),payload:{snapshotId:matchedSnap.snapshotId,includeMatched:true}});
+  assert.equal(matchedMarkdown.statusCode,200,matchedMarkdown.body);
+  assert.ok(matchedMarkdown.json().markdown.includes('说明书摘要 资料匹配（来源：公开资料库）：'));
+  assert.ok(matchedMarkdown.json().markdown.includes('匹配用途摘要'));
+  assert.equal(matchedMarkdown.json().markdown.includes('未核验用途摘要'),false);
+
+  const oldSnapshotWithNewOption=await app.inject({method:'POST',url:'/api/v1/exports/markdown',...authHeader(),payload:{snapshotId:defaultSnap.snapshotId,includeMatched:true}});
+  assert.equal(oldSnapshotWithNewOption.statusCode,400);
+  assert.equal(oldSnapshotWithNewOption.json().error.message,'选项已变化，请重新生成导出快照');
+  const unknownSnapshot=await app.inject({method:'POST',url:'/api/v1/exports/markdown',...authHeader(),payload:{snapshotId:'missing'}});
+  assert.equal(unknownSnapshot.statusCode,404);
+ } finally { await app.close(); }
 });

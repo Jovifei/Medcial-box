@@ -1,7 +1,7 @@
 // Markdown 导出渲染器（纯函数）：
 // - 分区：在用库存 / 已过期 / 已耗尽 / 日期待补充（D4：已归档仅在显式请求时输出）；
 // - 显式标注数量未知与零、有效期原文与精度（YYYY-MM 不伪造日期）、存放位置（D1）；
-// - 仅 reviewStatus 为 user_confirmed / matched 的说明书摘要作为"已核对资料"输出；
+// - 默认仅 reviewStatus 为 user_confirmed 的说明书摘要输出；matched 仅在显式 includeMatched=true 时输出（标注"资料匹配"）；unverified 只提示不输出摘要；
 // - 所有用户输入经 Markdown 转义，防止表格/标题/列表注入；
 // - "库存存在"不表述为"适合服用"。
 import type {
@@ -17,6 +17,7 @@ export interface MarkdownExportOptions {
   includePersonalDosage: boolean;
   includeArchived: boolean;
   includeStorageLocation: boolean;
+  includeMatched: boolean;
 }
 
 export interface ExportDosageNote {
@@ -65,7 +66,7 @@ export function escapeMarkdownText(value: string): string {
   return value
     .replace(/\\/g, "\\\\")
     .replace(/([\]`|*_#>[])/g, "\\$1")
-    .replace(/\r?\n/g, " ")
+    .replace(/\r\n|\r|\n|\u2028|\u2029/g, " ")
     .trim();
 }
 
@@ -109,14 +110,15 @@ function expiryText(
 ): string {
   const { label } = describeExpiry(batch.expiry, now);
   const precision = PRECISION_LABELS[batch.expiry.precision];
-  const printed = batch.expiry.value ?? "未记录";
+  // 未知效期原文可以是任意文本：保留原始值，经 Markdown 转义后作为单行输出。
+  const printed = escapeMarkdownText(batch.expiry.value ?? "未记录");
   const opening = batch.openedState === "opened"
     ? `；已开封 ${batch.openedAt ?? "日期待补充"}；开封截止 ${batch.openedExpiryDate ?? "待补充"}`
     : `；${batch.openedState === "unopened" ? "未开封" : "开封未记录"}`;
   const basis = batch.afterOpeningLimit?.source ? `；期限依据：${escapeMarkdownText(batch.afterOpeningLimit.source)}` : "";
   const management = batch.managementExpiryDate ? `；管理截止 ${batch.managementExpiryDate}（${batch.managementExpirySource === "opened" ? "开封期限" : "包装有效期"}，${batch.managementExpiryState?.label ?? "待核对"}）` : "；管理截止待补充";
   const disposition = batch.dispositionStatus === "handled" ? "；已处理" : "";
-  return `有效期 ${printed}（${precision}，${label}）${opening}${basis}${management}${disposition}`;
+  return `有效期 ${printed}（${precision}，${escapeMarkdownText(label)}）${opening}${basis}${management}${disposition}`;
 }
 
 function storageText(
@@ -129,16 +131,25 @@ function storageText(
     : `；存放位置：${batch.storageLocation}`;
 }
 
-function leafletText(medicine: ExportMedicine): string[] {
+function leafletText(medicine: ExportMedicine, options: MarkdownExportOptions): string[] {
   const lines: string[] = [];
   const leaflet = medicine.leaflet;
   if (leaflet.reviewStatus === "unverified") {
     lines.push("- 说明书摘要：未核验（未对照包装内说明书核对前，不作为用药依据）");
     return lines;
   }
-  const sourceSuffix = leaflet.source === null ? "" : `（来源：${leaflet.source}）`;
+  // DEC-02：默认仅导出 user_confirmed；matched 仅在显式 includeMatched=true 时导出。
+  if (leaflet.reviewStatus === "matched" && options.includeMatched !== true) {
+    return lines;
+  }
   const statusSuffix =
-    leaflet.reviewStatus === "user_confirmed" ? "本人已核对" : "资料匹配";
+    leaflet.reviewStatus === "user_confirmed"
+      ? "本人已核对"
+      : leaflet.reviewStatus === "matched"
+        ? "资料匹配"
+        : null;
+  if (statusSuffix === null) return lines;
+  const sourceSuffix = leaflet.source === null ? "" : `（来源：${leaflet.source}）`;
   lines.push(`- 说明书摘要 ${statusSuffix}${sourceSuffix}：`);
   const sections: Array<[string, string | null]> = [
     ["用途", leaflet.purposeSummary],
@@ -157,7 +168,8 @@ function leafletText(medicine: ExportMedicine): string[] {
   return lines;
 }
 
-function notesText(medicine: ExportMedicine): string[] {
+function notesText(medicine: ExportMedicine, options: MarkdownExportOptions): string[] {
+  if (options.includePersonalDosage !== true) return [];
   const notes = medicine.dosageNotes ?? [];
   if (notes.length === 0) return [];
   const lines = ["- 个人剂量备注（实际每日剂量由成员各自记录）："];
@@ -207,8 +219,8 @@ function renderMedicine(
     }
   }
 
-  lines.push(...leafletText(medicine));
-  lines.push(...notesText(medicine));
+  lines.push(...leafletText(medicine, options));
+  lines.push(...notesText(medicine, options));
   return lines;
 }
 
@@ -321,6 +333,7 @@ export function renderMarkdownExport(
     const bucket = buckets[section];
     if (bucket.length === 0) continue;
     if (section === "archived") {
+      if (options.includeArchived !== true) continue;
       lines.push("", "## 已归档", "以下药品已归档，不计入日常库存管理。");
       for (const medicine of bucket) {
         lines.push(`### ${medicine.name}（已归档）`);

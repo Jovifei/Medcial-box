@@ -1,4 +1,5 @@
 import test from "node:test";
+import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -97,4 +98,12 @@ test("unexcluded test files are rejected", async (t) => {
   await mkdir(join(mini,"test"));
   await write("test/leak.mjs", "test");
   assert.ok((await checkMiniProgramPackage(mini)).errors.some(e=>e.includes("development or secret")));
+});
+
+test("compiler validates the selected package before running DevTools", async (t) => {
+  const {mini, write} = await fixture(t);
+  await write("services/config.ts", 'export const API_BASE = "http://127.0.0.1:13307";');
+  const result = spawnSync(process.execPath, [join(import.meta.dirname, "check-miniprogram-compile.mjs"), mini], { encoding: "utf8" });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /release API_BASE must be a credential-free public HTTPS origin/);
 });

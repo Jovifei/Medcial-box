@@ -552,13 +552,13 @@ export const api = {
     });
   },
 
-  createExportSnapshot(payload: { includePersonalDosage: boolean; includeArchived: boolean; includeStorageLocation: boolean }): Promise<{ snapshotId: string; generatedAt: string; expiresAt: string }> {
+  createExportSnapshot(payload: { includePersonalDosage: boolean; includeArchived: boolean; includeStorageLocation: boolean; includeMatched?: boolean }): Promise<{ snapshotId: string; generatedAt: string; expiresAt: string }> {
     return request({ method: "POST", path: "/api/v1/exports/snapshot", payload: { ...payload } });
   },
-  exportCsv(payload: { snapshotId: string; includePersonalDosage: boolean; includeArchived: boolean; includeStorageLocation: boolean }): Promise<{ content: string; fileName: string; mimeType: string }> {
+  exportCsv(payload: { snapshotId: string; includePersonalDosage: boolean; includeArchived: boolean; includeStorageLocation: boolean; includeMatched?: boolean }): Promise<{ content: string; fileName: string; mimeType: string }> {
     return request({ method: "POST", path: "/api/v1/exports/csv", payload: { ...payload } });
   },
-  exportPdf(payload: { snapshotId: string; includePersonalDosage: boolean; includeArchived: boolean; includeStorageLocation: boolean }): Promise<{ contentBase64: string; fileName: string; mimeType: string }> {
+  exportPdf(payload: { snapshotId: string; includePersonalDosage: boolean; includeArchived: boolean; includeStorageLocation: boolean; includeMatched?: boolean }): Promise<{ contentBase64: string; fileName: string; mimeType: string }> {
     return request({ method: "POST", path: "/api/v1/exports/pdf", payload: { ...payload } });
   },
   exportMarkdown(payload: {
@@ -566,6 +566,7 @@ export const api = {
     includePersonalDosage?: boolean;
     includeArchived?: boolean;
     includeStorageLocation?: boolean;
+    includeMatched?: boolean;
   }): Promise<MarkdownExportResponse> {
     return request<MarkdownExportResponse>({
       method: "POST",

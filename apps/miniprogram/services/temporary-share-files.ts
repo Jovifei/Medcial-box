@@ -4,6 +4,10 @@ import { scopedStorageKey } from "./session-scope";
 export function temporaryShareScope(): string | null {
   return scopedStorageKey("temporary-shared-files");
 }
+/** Export previews keep their own durable receipts so backup ownership is untouched. */
+export function temporaryExportScope(): string | null {
+  return scopedStorageKey("temporary-export-files");
+}
 function owned(path: string): boolean {
   const root = wx.env?.USER_DATA_PATH;
   if (!root || !path.startsWith(`${root}/home-medicine-share-`)) return false;
@@ -63,15 +67,17 @@ export interface TemporaryShareRecovery {
   inspectedCount: number;
   allHouseholds: "not_verified";
 }
-export async function recoverTemporaryShareFiles(): Promise<TemporaryShareRecovery> {
+async function recoverScopedTemporaryFiles(
+  storageKey: string | null,
+  currentScope: () => string | null,
+): Promise<TemporaryShareRecovery> {
   const pending = (inspectedCount: number): TemporaryShareRecovery =>
     ({ scopeStatus: "pending", inspectedCount, allHouseholds: "not_verified" });
-  const storageKey = temporaryShareScope();
   if (!storageKey) return { scopeStatus: "no_identity", inspectedCount: 0, allHouseholds: "not_verified" };
   let files: string[];
   try { files = readList(storageKey); } catch { return pending(0); }
   const results = await Promise.all(files.map(path => cleanupTemporaryShareFile(path, storageKey)));
-  if (temporaryShareScope() !== storageKey || !results.every(Boolean)) return pending(files.length);
+  if (currentScope() !== storageKey || !results.every(Boolean)) return pending(files.length);
   // Another page may register a fresh file while this sweep is in flight.
   // Every unlink may have succeeded without emptying the current receipt list.
   try { if (readList(storageKey).length > 0) return pending(files.length); }
@@ -79,4 +85,10 @@ export async function recoverTemporaryShareFiles(): Promise<TemporaryShareRecove
   // "clean" applies solely to this household. Other scoped receipts remain
   // untouched and unverified, even if the caller cold-starts under a new login.
   return { scopeStatus: "clean", inspectedCount: files.length, allHouseholds: "not_verified" };
+}
+export function recoverTemporaryShareFiles(): Promise<TemporaryShareRecovery> {
+  return recoverScopedTemporaryFiles(temporaryShareScope(), temporaryShareScope);
+}
+export function recoverTemporaryExportFiles(): Promise<TemporaryShareRecovery> {
+  return recoverScopedTemporaryFiles(temporaryExportScope(), temporaryExportScope);
 }

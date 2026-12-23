@@ -16,7 +16,12 @@ import process from "node:process";
 import { checkMiniProgramPackage } from "./check-miniprogram-package.mjs";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
-const projectRoot = path.join(repoRoot, "apps", "miniprogram");
+const args = process.argv.slice(2);
+if (args.length > 1 || args[0]?.startsWith("-") || args[0] === "") {
+  console.error("Usage: npm run check:miniprogram -- <generated-project-directory>");
+  process.exit(1);
+}
+const projectRoot = args.length ? path.resolve(args[0]) : path.join(repoRoot, "apps", "miniprogram");
 
 function findCompilerDir() {
   const roots = [];

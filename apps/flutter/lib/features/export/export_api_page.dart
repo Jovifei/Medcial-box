@@ -27,12 +27,14 @@ class _ExportOptions {
     required this.includeDose,
     required this.includeArchived,
     required this.includeStorage,
+    required this.includeMatched,
   });
 
   final ExportKind kind;
   final bool includeDose;
   final bool includeArchived;
   final bool includeStorage;
+  final bool includeMatched;
 
   String get extension => _extension(kind);
 
@@ -68,6 +70,7 @@ class _ExportApiPageState extends State<ExportApiPage> {
   bool includeDose = false;
   bool includeArchived = false;
   bool includeStorage = true;
+  bool includeMatched = false;
   bool busy = false;
   Object? failure;
   final Map<String, Future<String>> snapshots = {};
@@ -93,6 +96,7 @@ class _ExportApiPageState extends State<ExportApiPage> {
     includeDose: includeDose,
     includeArchived: includeArchived,
     includeStorage: includeStorage,
+    includeMatched: includeMatched,
   );
 
   Future<void> _refreshPreview() async {
@@ -106,7 +110,7 @@ class _ExportApiPageState extends State<ExportApiPage> {
   Future<_ExportPreview> _makePreview(_ExportOptions options) async {
     try {
       final key =
-          '${options.includeDose}:${options.includeArchived}:${options.includeStorage}';
+          '${options.includeDose}:${options.includeArchived}:${options.includeStorage}:${options.includeMatched}';
       final snapshotId = await snapshots.putIfAbsent(key, () async {
         final result = await widget.workflow.api.post(
           '/api/v1/exports/snapshot',
@@ -114,6 +118,7 @@ class _ExportApiPageState extends State<ExportApiPage> {
             'includePersonalDosage': options.includeDose,
             'includeArchived': options.includeArchived,
             'includeStorageLocation': options.includeStorage,
+            'includeMatched': options.includeMatched,
           },
         ) as Map<String, dynamic>;
         return result['snapshotId'] as String;
@@ -124,6 +129,7 @@ class _ExportApiPageState extends State<ExportApiPage> {
         includePersonalDosage: options.includeDose,
         includeArchived: options.includeArchived,
         includeStorageLocation: options.includeStorage,
+        includeMatched: options.includeMatched,
       );
       return _ExportPreview(
         options: options,
@@ -365,6 +371,18 @@ class _ExportApiPageState extends State<ExportApiPage> {
                     ? null
                     : (v) {
                         setState(() => includeStorage = v);
+                        _refreshPreview();
+                      },
+              ),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('包含资料匹配的说明书摘要'),
+                subtitle: const Text('默认关闭；默认仅导出“本人已核对”，未核验仅提示；开启后额外导出“资料匹配”摘要'),
+                value: includeMatched,
+                onChanged: busy
+                    ? null
+                    : (v) {
+                        setState(() => includeMatched = v);
                         _refreshPreview();
                       },
               ),

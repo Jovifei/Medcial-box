@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -148,6 +149,31 @@ Map<String, dynamic> _recoverySourceSnapshot(RecognitionEvidenceState state) {
             ],
           },
   };
+}
+
+/// 添加药品页的返回按钮：外层语义框覆盖整个按钮（50x44dp），满足 44dp
+/// 触控下限；图标、位置与返回行为沿用系统返回按钮。
+class _EntryBackLeading extends StatelessWidget {
+  const _EntryBackLeading();
+
+  @override
+  Widget build(BuildContext context) {
+    final route = ModalRoute.of(context);
+    if (route == null || !route.canPop) {
+      return const SizedBox.shrink();
+    }
+    return Semantics(
+      key: const Key('medicine-entry-back-leading'),
+      container: true,
+      excludeSemantics: true,
+      label: CupertinoLocalizations.of(context).backButtonLabel,
+      button: true,
+      onTap: () {
+        Navigator.maybePop(context);
+      },
+      child: const CupertinoNavigationBarBackButton(),
+    );
+  }
 }
 
 class MedicineEntryApiPage extends StatefulWidget {
@@ -3479,6 +3505,9 @@ class _MedicineEntryApiPageState extends State<MedicineEntryApiPage> {
     child: Scaffold(
       appBar: appleAppBar(
         '添加药品',
+        leading: const _EntryBackLeading(),
+        // 自定义返回替代自动 leading：start=0 复现自动返回按钮的 0 左内边距。
+        navBarPadding: const EdgeInsetsDirectional.only(start: 0, end: 16),
         actions: [
           if (savedMedicineId != null && !evidenceSynced && !_isCleanupDraft)
             IconButton(

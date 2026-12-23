@@ -694,6 +694,7 @@ export interface MarkdownExportRequest {
   includePersonalDosage?: boolean;
   includeArchived?: boolean;
   includeStorageLocation?: boolean;
+  includeMatched?: boolean;
 }
 
 export interface MarkdownExportResponse {
@@ -719,7 +720,7 @@ export interface DoseScheduleEntry {
 }
 export interface DoseScheduleResponse { date: string; entries: DoseScheduleEntry[] }
 
-export interface InventoryExportOptions { includePersonalDosage: boolean; includeArchived: boolean; includeStorageLocation: boolean }
+export interface InventoryExportOptions { includePersonalDosage: boolean; includeArchived: boolean; includeStorageLocation: boolean; includeMatched: boolean }
 export interface InventoryExportMedicine extends MedicationSummary { dosageNotes?: Array<{userId:string;isMine:boolean;content:string}> }
 export interface InventoryExportSnapshotResponse { snapshotId:string; generatedAt:string; expiresAt:string; options:InventoryExportOptions; medicines:InventoryExportMedicine[] }
 export interface CsvExportResponse { content:string; fileName:string; mimeType:"text/csv; charset=utf-8"; generatedAt:string; snapshotId:string }
