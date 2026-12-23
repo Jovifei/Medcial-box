@@ -131,11 +131,10 @@ class _HomeMedicineAppState extends State<HomeMedicineApp> {
             ProductionShell(
               services: services,
               initialTab: switch (state.uri.queryParameters['tab']) {
-                'plans' => 1,
+                'pending' => 1,
                 'my' => 2,
                 _ => 0,
               },
-              initialAttention: state.uri.queryParameters['tab'] == 'pending',
               initialFamilyManagement:
                   state.uri.queryParameters['tab'] == 'my' &&
                   state.uri.queryParameters['section'] == 'family',

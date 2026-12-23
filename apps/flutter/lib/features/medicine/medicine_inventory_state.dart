@@ -14,6 +14,51 @@ bool medicineIsExhausted(MedicineRecord medicine) {
           batches.every((batch) => batch.quantity == 0));
 }
 
+bool isExpiringBatch(BatchRecord batch) => const {
+  'due_this_month',
+  'expiring_soon',
+}.contains(batch.managementExpiryState.state);
+
+bool inventoryNeedsCheck(MedicineRecord medicine) =>
+    medicine.batches.isEmpty ||
+    (medicine.stockStatus == 'unknown' && medicine.lowStockThreshold != null) ||
+    activeInventoryBatches(medicine).any(
+      (batch) =>
+          batch.quantity == null ||
+          batch.managementExpiryState.state == 'unknown' ||
+          (batch.openedState == 'opened' && batch.openedExpiryDate == null),
+    );
+
+List<Map<String, dynamic>> inventoryChecks(
+  List<MedicineRecord> medicines,
+  List<Map<String, dynamic>> remote,
+) {
+  // Keep individual server batch actions. Add at most one missing check per medicine and type.
+  final result = [...remote];
+  final seen = {for (final item in remote) (item['medicineId'], item['type'])};
+  for (final medicine in medicines.where((m) => !m.isArchived)) {
+    final batches = activeInventoryBatches(medicine);
+    void add(String type, String message) {
+      if (!seen.add((medicine.id, type))) return;
+      result.add({
+        'type': type,
+        'medicineId': medicine.id,
+        'medicineName': medicine.name,
+        'message': message,
+      });
+    }
+
+    if (batches.any((b) => b.isExpired)) add('expired', '有已过期批次');
+    if (batches.any(isExpiringBatch)) add('expiry_due', '有临期批次');
+    final exhausted = medicineIsExhausted(medicine);
+    if (exhausted || (batches.isNotEmpty && medicine.stockStatus == 'low')) {
+      add('low_stock', exhausted ? '已用完' : '库存不足');
+    }
+    if (inventoryNeedsCheck(medicine)) add('needs_check', '核对余量或效期');
+  }
+  return result;
+}
+
 MedicineAttention? medicineAttention(MedicineRecord medicine) {
   if (medicine.isArchived) return null;
   final batches = activeInventoryBatches(medicine);
@@ -24,14 +69,7 @@ MedicineAttention? medicineAttention(MedicineRecord medicine) {
   if (medicineIsExhausted(medicine)) {
     return MedicineAttention.exhausted;
   }
-  if (batches.any(
-    (batch) => [
-      'due_this_month',
-      'expiring_soon',
-    ].contains(batch.managementExpiryState.state),
-  )) {
-    return MedicineAttention.expiring;
-  }
+  if (batches.any(isExpiringBatch)) return MedicineAttention.expiring;
   if (medicine.stockStatus == 'low') return MedicineAttention.low;
   return null;
 }
@@ -70,8 +108,18 @@ String medicineAttentionLabel(MedicineAttention state) => switch (state) {
   return null;
 }
 
-String medicineInventoryQuantity(MedicineRecord medicine) {
-  final batches = activeInventoryBatches(medicine);
+String medicineInventoryQuantity(MedicineRecord medicine) =>
+    inventoryQuantity(activeInventoryBatches(medicine));
+
+Map<String, List<BatchRecord>> inventoryLocations(MedicineRecord medicine) {
+  final locations = <String, List<BatchRecord>>{};
+  for (final batch in activeInventoryBatches(medicine)) {
+    (locations[batch.storageLocation?.trim() ?? ''] ??= []).add(batch);
+  }
+  return locations;
+}
+
+String inventoryQuantity(List<BatchRecord> batches) {
   if (batches.isEmpty) return '无批次';
   final groups = <String, double>{};
   for (final batch in batches) {

@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/app_typography.dart';
+import '../medicine/medicine_inventory_state.dart';
+import '../../models/medicine_models.dart';
 import '../../core/widgets/app_surfaces.dart';
 import '../../data/api_client.dart';
 import '../../core/widgets/apple_screen.dart';
@@ -29,6 +32,19 @@ class _PendingPageState extends State<PendingPage> {
   List<Map<String, dynamic>> pending = const [];
   Map<String, dynamic>? stocktake;
   Object? failure;
+  bool openingStocktake = false;
+  bool ready = false;
+  String group = '全部';
+
+  Future<List<Map<String, dynamic>>?> _remoteItems() async {
+    try {
+      return await widget.services.workflow!.pendingNotifications();
+    } on ApiException catch (error) {
+      if (error.statusCode == 403 && error.code == 'FORBIDDEN') return null;
+      rethrow;
+    }
+  }
+
   int _loadSequence = 0;
 
   @override
@@ -61,19 +77,31 @@ class _PendingPageState extends State<PendingPage> {
           widget.services.workflow!.getSettings(),
           widget.services.workflow!.listRestockItems(),
           widget.services.workflow!.currentStocktake(),
-          widget.services.workflow!.pendingNotifications(),
+          _remoteItems(),
         ]);
         if (!current()) return;
         setState(() {
           settings = values[1] as FamilySettingsRecord;
           restock = values[2] as List<Map<String, dynamic>>;
           stocktake = values[3] as Map<String, dynamic>?;
-          pending = values[4] as List<Map<String, dynamic>>;
+          pending = inventoryChecks(
+            values[0] as List<MedicineRecord>,
+            values[4] as List<Map<String, dynamic>>? ?? const [],
+          );
+          ready = true;
           failure = null;
         });
       }
     } catch (error) {
-      if (current()) setState(() => failure = error);
+      if (current()) {
+        setState(() {
+          failure = error;
+          ready = false;
+          restock = const [];
+          pending = const [];
+          stocktake = null;
+        });
+      }
     }
   }
 
@@ -98,16 +126,20 @@ class _PendingPageState extends State<PendingPage> {
   }
 
   Future<void> _openStocktake() async {
+    if (openingStocktake || !ready || failure != null) return;
+    setState(() => openingStocktake = true);
     try {
       final current =
           stocktake ?? await widget.services.workflow!.startStocktake();
       final id = current['id'] as String?;
       if (id != null && mounted) {
         await context.push('/stocktake/$id');
-        _load();
+        if (mounted) await _load();
       }
     } catch (error) {
       if (mounted) _error(error);
+    } finally {
+      if (mounted) setState(() => openingStocktake = false);
     }
   }
 
@@ -133,6 +165,111 @@ class _PendingPageState extends State<PendingPage> {
     }
   }
 
+  String _category(Map<String, dynamic> item) => switch (item['type']) {
+    'expired' => '已过期',
+    'expiry_due' => '临期',
+    'low_stock' => '低库存',
+    _ => '待核对',
+  };
+
+  Widget _progress() {
+    final items = (stocktake?['items'] as List?) ?? const [];
+    final saved = items
+        .whereType<Map>()
+        .where((item) => item['result'] == 'saved')
+        .length;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('已保存 $saved / ${items.length} 批', style: AppType.callout),
+          if (items.isNotEmpty)
+            LinearProgressIndicator(
+              value: saved / items.length,
+              semanticsLabel: '已保存批次进度',
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _summary() {
+    final items = pending
+        .where(
+          (item) =>
+              item['type'] != 'leaflet_missing' &&
+              item['type'] != 'stocktake_due',
+        )
+        .toList();
+    int count(String name) => items
+        .where((item) => name == '全部' || _category(item) == name)
+        .map((item) => item['medicineId'])
+        .whereType<String>()
+        .toSet()
+        .length;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '需关注 ${count('全部')} 种',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 8),
+          LayoutBuilder(
+            builder: (context, size) {
+              final columns =
+                  size.maxWidth >=
+                      4 * (MediaQuery.textScalerOf(context).scale(13) * 3 + 20)
+                  ? 4
+                  : 2;
+              return Wrap(
+                children: [
+                  for (final name in ['已过期', '临期', '低库存', '待核对'])
+                    SizedBox(
+                      width: size.maxWidth / columns,
+                      child: Semantics(
+                        selected: group == name,
+                        child: TextButton(
+                          key: ValueKey('attention-$name'),
+                          onPressed: () => setState(
+                            () => group = group == name ? '全部' : name,
+                          ),
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                          ),
+                          child: Column(
+                            children: [
+                              Text(
+                                '${count(name)}',
+                                style: AppType.title2.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                name,
+                                style: AppType.subhead.copyWith(
+                                  decoration: group == name
+                                      ? TextDecoration.underline
+                                      : null,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
   void _error(Object error) =>
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(friendlyApiError(error))));
@@ -150,6 +287,7 @@ class _PendingPageState extends State<PendingPage> {
       builder: (context, _) => RefreshIndicator(
         onRefresh: _load,
         child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 6, 18, 24),
           children: [
             if (failure != null) ...[
@@ -160,59 +298,69 @@ class _PendingPageState extends State<PendingPage> {
               ),
             ],
             if (!widget.restockOnly) ...[
-              Text(
-                '先处理最重要的库存变化',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 6),
-              const Text('提醒只说明需要核对，不代表药品适合服用。'),
-              const SizedBox(height: 12),
-              _PendingItems(
-                items: pending
-                    .where((item) => item['type'] != 'leaflet_missing')
-                    .toList(),
-                onStocktake: _openStocktake,
-              ),
-              AppCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '家庭盘点',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () => _chooseInterval(context),
-                          child: Text(
-                            _intervalLabel(
-                              settings?.stocktakeInterval ?? 'monthly',
+              if (!ready && failure == null)
+                const Center(child: CircularProgressIndicator()),
+              if (ready) ...[
+                _summary(),
+                const SizedBox(height: 12),
+                AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '家庭盘点',
+                              style: Theme.of(context).textTheme.titleLarge,
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    Text(
-                      settings?.nextStocktakeAt == null
-                          ? '建议定期核对批次余量'
-                          : '下次盘点：${_formatDate(settings!.nextStocktakeAt!)}',
-                    ),
-                    if (stocktake != null) ...[
-                      const SizedBox(height: 4),
-                      const Text('有未完成的盘点，可以继续。'),
+                          TextButton(
+                            onPressed: () => _chooseInterval(context),
+                            child: Text(
+                              _intervalLabel(
+                                settings?.stocktakeInterval ?? 'monthly',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Text(
+                        settings?.nextStocktakeAt == null
+                            ? '建议定期核对批次余量'
+                            : '下次盘点：${_formatDate(settings!.nextStocktakeAt!)}',
+                      ),
+                      for (final item in pending.where(
+                        (item) => item['type'] == 'stocktake_due',
+                      ))
+                        Text(item['message'] as String? ?? '已到盘点时间'),
+                      if (stocktake != null) _progress(),
+                      const SizedBox(height: 10),
+                      PrimaryButton(
+                        label: stocktake == null ? '开始盘点' : '继续盘点',
+                        icon: Icons.fact_check_outlined,
+                        onPressed: openingStocktake || failure != null
+                            ? null
+                            : _openStocktake,
+                      ),
                     ],
-                    const SizedBox(height: 10),
-                    PrimaryButton(
-                      label: stocktake == null ? '开始盘点' : '继续盘点',
-                      icon: Icons.fact_check_outlined,
-                      onPressed: _openStocktake,
-                    ),
-                  ],
+                  ),
                 ),
-              ),
+                const SizedBox(height: 12),
+                _PendingItems(
+                  items: pending
+                      .where(
+                        (item) =>
+                            item['type'] != 'leaflet_missing' &&
+                            item['type'] != 'stocktake_due' &&
+                            (group == '全部' || _category(item) == group),
+                      )
+                      .toList(),
+                  onStocktake: _openStocktake,
+                  onReturn: _load,
+                ),
+                const SizedBox(height: 12),
+              ],
             ],
             _RestockSection(
               items: restock,
@@ -235,11 +383,9 @@ class _PendingPageState extends State<PendingPage> {
                   ],
                 ),
               ),
-              AppCard(
-                color: const Color(0xFFE9F1EB),
-                child: const Text(
-                  '微信主动提醒需先在已登录的小程序中授权可用模板。授权不可用时，本页仍保留完整待处理清单。',
-                ),
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text('库存记录仅供核对，不代表药品适合服用。', style: AppType.subhead),
               ),
             ],
           ],
@@ -274,7 +420,12 @@ class _PendingPageState extends State<PendingPage> {
 }
 
 class _PendingItems extends StatelessWidget {
-  const _PendingItems({required this.items, required this.onStocktake});
+  const _PendingItems({
+    required this.items,
+    required this.onStocktake,
+    this.onReturn,
+  });
+  final Future<void> Function()? onReturn;
   final List<Map<String, dynamic>> items;
   final VoidCallback onStocktake;
 
@@ -296,14 +447,16 @@ class _PendingItems extends StatelessWidget {
               title: Text(item['medicineName'] as String? ?? '家庭药箱'),
               subtitle: Text(item['message'] as String? ?? '请核对'),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () {
+              onTap: () async {
                 final id = item['medicineId'] as String?;
                 if (id == null && item['action'] == 'stocktake') {
                   onStocktake();
                 } else if (item['action'] == 'restock') {
-                  context.push('/restock');
+                  await context.push('/restock');
+                  if (context.mounted) await onReturn?.call();
                 } else if (id != null && id.isNotEmpty) {
-                  context.push('/medicine/$id');
+                  await context.push('/medicine/$id');
+                  if (context.mounted) await onReturn?.call();
                 }
               },
             ),

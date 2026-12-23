@@ -35,6 +35,7 @@ http.Response _json(Object value, [int status = 200]) => http.Response.bytes(
 
 class _CabinetFixture {
   bool familyUnavailable = false;
+  bool multi = false;
   int familyReads = 0;
   late final ApiClient api = ApiClient(
     baseUrl: 'https://synthetic.invalid',
@@ -103,6 +104,33 @@ class _CabinetFixture {
         if (knownDate) 'managementExpiryDate': '2027-12-31',
         'managementExpiryState': {'state': knownDate ? 'normal' : 'unknown'},
       },
+      if (multi && id == 'normal') ...[
+        {
+          'id': 'elsewhere',
+          'storageLocation': '旅行包',
+          'unit': 'box',
+          'quantity': 0,
+        },
+        {
+          'id': 'loose',
+          'storageLocation': ' 旅行包 ',
+          'unit': 'ml',
+          'quantity': 2,
+        },
+        {
+          'id': 'unset',
+          'storageLocation': '旅行包',
+          'unit': 'box',
+          'quantity': null,
+        },
+        {
+          'id': 'old',
+          'storageLocation': '旧柜',
+          'unit': 'box',
+          'quantity': 9,
+          'dispositionStatus': 'handled',
+        },
+      ],
     ],
   };
 }
@@ -179,6 +207,57 @@ void main() {
           rootBundle.load('packages/cupertino_icons/assets/CupertinoIcons.ttf'),
         ))
         .load();
+  });
+
+  testWidgets(
+    'position query keeps one row and only totals matching active batches',
+    (tester) async {
+      final fixture = _CabinetFixture()..multi = true;
+      addTearDown(fixture.api.close);
+      await _mount(
+        tester,
+        fixture.page,
+        width: 360,
+        brightness: Brightness.dark,
+      );
+      await tester.enterText(find.byType(EditableText), '旅行包');
+      await tester.pumpAndSettle();
+      expect(find.text('合成常备药品'), findsOneWidget);
+      expect(find.text('此处 0盒 + 2毫升 + 未知'), findsOneWidget);
+      final toggle = find.byKey(const ValueKey('places-normal'));
+      expect(tester.getSize(toggle).height, greaterThanOrEqualTo(48));
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(find.text('客厅药箱'), findsOneWidget);
+      expect(find.text('1盒'), findsOneWidget);
+      expect(find.text('旧柜'), findsNothing);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(find.text('客厅药箱'), findsNothing);
+      await tester.enterText(find.byType(EditableText), '旧柜');
+      await tester.pumpAndSettle();
+      expect(find.text('合成常备药品'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('risk counts apply to search and a second tap restores results', (
+    tester,
+  ) async {
+    final fixture = _CabinetFixture();
+    addTearDown(fixture.api.close);
+    await _mount(tester, fixture.page);
+    final low = find.byKey(const ValueKey('risk-lowStock'));
+    expect(find.descendant(of: low, matching: find.text('1')), findsOneWidget);
+    await tester.tap(low);
+    await tester.pumpAndSettle();
+    expect(find.text('合成常备药品'), findsNothing);
+    await tester.tap(low);
+    await tester.pumpAndSettle();
+    expect(find.text('合成常备药品'), findsOneWidget);
+    await tester.enterText(find.byType(EditableText), '常备');
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: low, matching: find.text('0')), findsOneWidget);
   });
 
   testWidgets(
