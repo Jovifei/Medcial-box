@@ -489,7 +489,7 @@ void main() {
         ],
       };
       f.medicines = [
-        medicine('低库存', 'low'),
+        medicine('低库存样本', 'low'),
         medicine('用完', 'exhausted'),
         medicine('数量未知样本', 'unknown'),
         medicine('日期未知样本', 'normal', unknownExpiry: true),
@@ -497,7 +497,7 @@ void main() {
         medicine('资料完整', 'normal'),
       ];
       f.pending = [
-        {'type': 'low_stock', 'medicineId': '低库存'},
+        {'type': 'low_stock', 'medicineId': '低库存样本'},
         {'type': 'low_stock', 'medicineId': '用完'},
         {'type': 'leaflet_missing', 'medicineId': '缺成分'},
       ];
@@ -510,7 +510,8 @@ void main() {
       await _pump(tester);
       await tester.tap(find.text('完成'));
       await _pump(tester);
-      expect(find.text('低库存'), findsOneWidget);
+      expect(find.text('低库存样本'), findsOneWidget);
+      expect(find.text('提醒事项 2 种'), findsNothing);
       expect(find.text('用完'), findsOneWidget);
       expect(find.text('数量未知样本'), findsNothing);
       await tester.tap(find.byTooltip('筛选与排序'));
@@ -521,7 +522,7 @@ void main() {
       await _pump(tester);
       expect(find.text('缺成分'), findsOneWidget);
       expect(find.text('资料完整'), findsNothing);
-      expect(find.text('低库存'), findsNothing);
+      expect(find.text('低库存样本'), findsNothing);
       await tester.tap(find.byTooltip('筛选与排序'));
       await _pump(tester);
       await tester.tap(find.widgetWithText(AppleListRow, '数量/日期未知'));
@@ -530,7 +531,7 @@ void main() {
       await _pump(tester);
       expect(find.text('数量未知样本'), findsOneWidget);
       expect(find.text('日期未知样本'), findsOneWidget);
-      expect(find.text('低库存'), findsNothing);
+      expect(find.text('低库存样本'), findsNothing);
       expect(find.text('缺成分'), findsNothing);
       expect(tester.takeException(), isNull);
     },

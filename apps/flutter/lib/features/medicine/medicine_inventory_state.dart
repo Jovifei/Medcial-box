@@ -14,6 +14,20 @@ bool medicineIsExhausted(MedicineRecord medicine) {
           batches.every((batch) => batch.quantity == 0));
 }
 
+bool isExpiringBatch(BatchRecord batch) => const {
+  'due_this_month',
+  'expiring_soon',
+}.contains(batch.managementExpiryState.state);
+
+bool inventoryNeedsCheck(MedicineRecord medicine) =>
+    medicine.batches.isEmpty ||
+    activeInventoryBatches(medicine).any(
+      (batch) =>
+          batch.quantity == null ||
+          batch.managementExpiryState.state == 'unknown' ||
+          (batch.openedState == 'opened' && batch.openedExpiryDate == null),
+    );
+
 MedicineAttention? medicineAttention(MedicineRecord medicine) {
   if (medicine.isArchived) return null;
   final batches = activeInventoryBatches(medicine);
@@ -24,14 +38,7 @@ MedicineAttention? medicineAttention(MedicineRecord medicine) {
   if (medicineIsExhausted(medicine)) {
     return MedicineAttention.exhausted;
   }
-  if (batches.any(
-    (batch) => [
-      'due_this_month',
-      'expiring_soon',
-    ].contains(batch.managementExpiryState.state),
-  )) {
-    return MedicineAttention.expiring;
-  }
+  if (batches.any(isExpiringBatch)) return MedicineAttention.expiring;
   if (medicine.stockStatus == 'low') return MedicineAttention.low;
   return null;
 }
@@ -70,8 +77,18 @@ String medicineAttentionLabel(MedicineAttention state) => switch (state) {
   return null;
 }
 
-String medicineInventoryQuantity(MedicineRecord medicine) {
-  final batches = activeInventoryBatches(medicine);
+String medicineInventoryQuantity(MedicineRecord medicine) =>
+    inventoryQuantity(activeInventoryBatches(medicine));
+
+Map<String, List<BatchRecord>> inventoryLocations(MedicineRecord medicine) {
+  final locations = <String, List<BatchRecord>>{};
+  for (final batch in activeInventoryBatches(medicine)) {
+    (locations[batch.storageLocation?.trim() ?? ''] ??= []).add(batch);
+  }
+  return locations;
+}
+
+String inventoryQuantity(List<BatchRecord> batches) {
   if (batches.isEmpty) return '无批次';
   final groups = <String, double>{};
   for (final batch in batches) {

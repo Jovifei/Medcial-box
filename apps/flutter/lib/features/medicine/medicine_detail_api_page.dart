@@ -165,8 +165,11 @@ class _MedicineDetailApiPageState extends State<MedicineDetailApiPage> {
         ),
       ),
     );
-    if (!mounted || saved != true || scope == null ||
-        epoch != api.identityEpoch || scope != api.identityState?.scopeSignal.value) {
+    if (!mounted ||
+        saved != true ||
+        scope == null ||
+        epoch != api.identityEpoch ||
+        scope != api.identityState?.scopeSignal.value) {
       return;
     }
     _reload();
@@ -191,6 +194,7 @@ class _MedicineDetailApiPageState extends State<MedicineDetailApiPage> {
   }
 
   Future<void> _editQuantity(MedicineRecord medicine, BatchRecord batch) async {
+    if (submitting) return;
     final result = await showAppSheet<_BatchDraft>(
       context,
       title: '修改库存批次',
@@ -337,7 +341,9 @@ class _MedicineDetailApiPageState extends State<MedicineDetailApiPage> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('归档这项药品？'),
-        content: Text('“${medicine.name}”将从当前药箱移至归档记录。可在药箱状态筛选中查看摘要，暂不支持恢复到当前药箱。'),
+        content: Text(
+          '“${medicine.name}”将从当前药箱移至归档记录。可在药箱状态筛选中查看摘要，暂不支持恢复到当前药箱。',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -358,6 +364,7 @@ class _MedicineDetailApiPageState extends State<MedicineDetailApiPage> {
       if (mounted) _error(error);
     }
   }
+
   Future<void> _deleteMedicine(MedicineRecord medicine) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -384,7 +391,6 @@ class _MedicineDetailApiPageState extends State<MedicineDetailApiPage> {
       if (mounted) _error(error);
     }
   }
-
 
   Future<void> _trashBatch(MedicineRecord medicine, BatchRecord batch) async {
     final confirmed = await showDialog<bool>(
@@ -497,30 +503,44 @@ class _MedicineDetailApiPageState extends State<MedicineDetailApiPage> {
     bottomNavigationBar: FutureBuilder<MedicineRecord>(
       future: medicineFuture,
       builder: (context, snapshot) {
-        if (!snapshot.hasData || snapshot.connectionState != ConnectionState.done) {
+        if (!snapshot.hasData ||
+            snapshot.connectionState != ConnectionState.done) {
           return const SizedBox.shrink();
         }
         final medicine = snapshot.data!;
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
-            child: LayoutBuilder(builder: (context, constraints) {
-              final photo = SoftButton(
-                label: '补拍',
-                icon: Icons.add_a_photo_outlined,
-                onPressed: () => context.push('/medicine/${medicine.id}/leaflet-photos'),
-              );
-              final edit = SoftButton(
-                label: '编辑资料',
-                icon: Icons.edit_outlined,
-                onPressed: submitting ? null : _editDetails,
-              );
-              if (constraints.maxWidth < 340 || MediaQuery.textScalerOf(context).scale(16) > 24) {
-                return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [photo, const SizedBox(height: 8), edit]);
-              }
-              return Row(children: [Expanded(child: photo), const SizedBox(width: 8), Expanded(child: edit)]);
-            }),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final photo = SoftButton(
+                  label: '补拍',
+                  icon: Icons.add_a_photo_outlined,
+                  onPressed: () =>
+                      context.push('/medicine/${medicine.id}/leaflet-photos'),
+                );
+                final edit = SoftButton(
+                  label: '编辑资料',
+                  icon: Icons.edit_outlined,
+                  onPressed: submitting ? null : _editDetails,
+                );
+                if (constraints.maxWidth < 340 ||
+                    MediaQuery.textScalerOf(context).scale(16) > 24) {
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [photo, const SizedBox(height: 8), edit],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: photo),
+                    const SizedBox(width: 8),
+                    Expanded(child: edit),
+                  ],
+                );
+              },
+            ),
           ),
         );
       },
@@ -631,7 +651,7 @@ class _MedicineDetailApiPageState extends State<MedicineDetailApiPage> {
                             Expanded(
                               child: Text(
                                 '库存批次',
-                                style: AppType.headline,
+                                style: Theme.of(context).textTheme.titleSmall,
                               ),
                             ),
                             IconButton(
@@ -645,6 +665,15 @@ class _MedicineDetailApiPageState extends State<MedicineDetailApiPage> {
                             ),
                           ],
                         ),
+                        if (medicine.batches.isNotEmpty)
+                          Text(
+                            '位置　·　余量　·　包装有效期',
+                            style: AppType.subhead.copyWith(
+                              color: CupertinoColors.secondaryLabel.resolveFrom(
+                                context,
+                              ),
+                            ),
+                          ),
                         if (medicine.batches.isEmpty)
                           const Padding(
                             padding: EdgeInsets.symmetric(vertical: 10),
@@ -661,12 +690,12 @@ class _MedicineDetailApiPageState extends State<MedicineDetailApiPage> {
                                 ),
                               ),
                             _BatchCard(
+                              enabled: !submitting,
                               batch: medicine.batches[i],
-                              onQuantity: () => _editQuantity(
-                                medicine,
-                                medicine.batches[i],
-                              ),
-                              onOpen: medicine.batches[i].openedState == 'opened'
+                              onQuantity: () =>
+                                  _editQuantity(medicine, medicine.batches[i]),
+                              onOpen:
+                                  medicine.batches[i].openedState == 'opened'
                                   ? null
                                   : () => _markOpened(
                                       medicine,
@@ -787,11 +816,15 @@ class _InventorySummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final attention = medicineAttention(medicine);
-    final dates = activeInventoryBatches(medicine)
-        .map(batchInventoryExpiry)
-        .whereType<({String sortKey, String label})>()
-        .toList()
-      ..sort((a, b) => a.sortKey.compareTo(b.sortKey));
+    final batches = activeInventoryBatches(medicine);
+    final locations = inventoryLocations(medicine);
+    final placeCount = locations.keys.where((p) => p.isNotEmpty).length;
+    final dates =
+        batches
+            .map(batchInventoryExpiry)
+            .whereType<({String sortKey, String label})>()
+            .toList()
+          ..sort((a, b) => a.sortKey.compareTo(b.sortKey));
     final alertColor =
         attention == MedicineAttention.expired ||
             attention == MedicineAttention.exhausted
@@ -837,25 +870,37 @@ class _InventorySummary extends StatelessWidget {
                   value: medicineInventoryQuantity(medicine),
                 ),
                 _InventoryValue(
-                  label: '最近管理期限',
-                  value: dates.isEmpty ? '待补充' : dates.first.label,
+                  label: '存放位置',
+                  value: placeCount == 0
+                      ? '未填写'
+                      : '$placeCount 处${locations.containsKey('') ? ' + 未填' : ''}',
                 ),
+                _InventoryValue(label: '在库批次', value: '${batches.length} 批'),
               ];
               if (stacked) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [items[0], const SizedBox(height: 12), items[1]],
-                );
+                return Wrap(spacing: 20, runSpacing: 12, children: items);
               }
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: items[0]),
-                  const SizedBox(width: 12),
-                  Expanded(child: items[1]),
-                ],
+                children: [for (final item in items) Expanded(child: item)],
               );
             },
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 10,
+            children: [
+              Text(
+                '最近管理期限',
+                style: AppType.subhead.copyWith(
+                  color: CupertinoColors.secondaryLabel.resolveFrom(context),
+                ),
+              ),
+              Text(
+                dates.isEmpty ? '待补充' : dates.first.label,
+                style: AppType.callout,
+              ),
+            ],
           ),
         ],
       ),
@@ -879,7 +924,13 @@ class _InventoryValue extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 4),
-      Text(value, style: AppType.headline),
+      Text(
+        value,
+        style: AppType.title2.copyWith(
+          color: CupertinoColors.label.resolveFrom(context),
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     ],
   );
 }
@@ -887,84 +938,128 @@ class _InventoryValue extends StatelessWidget {
 class _BatchCard extends StatelessWidget {
   const _BatchCard({
     required this.batch,
+    required this.enabled,
     required this.onQuantity,
     required this.onOpen,
     required this.onTrash,
   });
   final BatchRecord batch;
+  final bool enabled;
   final VoidCallback onQuantity;
   final VoidCallback? onOpen;
   final VoidCallback onTrash;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) {
+    final location = batch.storageLocation?.trim() ?? '';
+    final secondary = CupertinoColors.secondaryLabel.resolveFrom(context);
+    final terms = [
+      if (batch.lotNumber?.isNotEmpty == true) '批号 ${batch.lotNumber}',
+      _openedLabel(batch.openedState),
+      if (batch.openedAt != null) batch.openedAt!,
+      if (batch.dispositionStatus == 'handled') '已处理',
+    ];
+    final dateColor = batch.isExpired
+        ? AppSemanticColors.dangerLabel.resolveFrom(context)
+        : [
+            'due_this_month',
+            'expiring_soon',
+          ].contains(batch.managementExpiryState.state)
+        ? AppSemanticColors.warningLabel.resolveFrom(context)
+        : CupertinoColors.label.resolveFrom(context);
+    final expiry = batch.expiryDisplay;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        InkWell(
+          key: ValueKey('batch-row-${batch.id}'),
+          onTap: enabled ? onQuantity : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final items = [
+                      Text(
+                        location.isEmpty ? '位置未填' : location,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      Text(
+                        batch.quantityDisplay,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      Text(
+                        expiry,
+                        style: AppType.callout.copyWith(color: dateColor),
+                      ),
+                    ];
+                    if (constraints.maxWidth < 285 ||
+                        MediaQuery.textScalerOf(context).scale(15) > 17) {
+                      return Wrap(spacing: 16, runSpacing: 6, children: items);
+                    }
+                    return Row(
+                      children: [
+                        Expanded(flex: 4, child: items[0]),
+                        const SizedBox(width: 6),
+                        Expanded(flex: 3, child: items[1]),
+                        const SizedBox(width: 6),
+                        items[2],
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  terms.join(' · '),
+                  style: AppType.subhead.copyWith(color: secondary),
+                ),
+                if (batch.afterOpeningLimit != null)
+                  Text(
+                    '开封期限：${batch.afterOpeningLimit!.isDate ? batch.afterOpeningLimit!.date : '${batch.afterOpeningLimit!.value}${batch.afterOpeningLimit!.unit == 'month' ? '个月' : '天'}'} · ${batch.afterOpeningLimit!.source ?? '来源待核对'}',
+                    style: AppType.callout,
+                  ),
+                if (batch.managementExpiryDate != null &&
+                    batch.managementExpirySource == 'opened')
+                  Text(
+                    '按开封期限管理 · ${batch.managementExpiryDate}',
+                    style: AppType.callout.copyWith(color: dateColor),
+                  ),
+              ],
+            ),
+          ),
+        ),
         Row(
           children: [
             Expanded(
-              child: Text(
-                '批次 ${batch.lotNumber ?? '未记录'}',
-                style: AppType.body.copyWith(fontWeight: FontWeight.w500),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: enabled ? onQuantity : null,
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  child: const Text('修改库存批次'),
+                ),
               ),
             ),
             PopupMenuButton<String>(
+              enabled: enabled,
               tooltip: '批次操作',
               onSelected: (value) {
                 if (value == 'trash') onTrash();
-                if (value == 'edit') onQuantity();
+                if (value == 'open') onOpen?.call();
               },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'edit', child: Text('修改库存批次')),
-                PopupMenuItem(value: 'trash', child: Text('移入回收站')),
+              itemBuilder: (_) => [
+                if (onOpen != null)
+                  const PopupMenuItem(value: 'open', child: Text('标记开封')),
+                const PopupMenuItem(value: 'trash', child: Text('移入回收站')),
               ],
             ),
           ],
         ),
-        Text('余量：${batch.quantityDisplay}'),
-        Text(
-          '包装有效期：${batch.expiryDisplay}（${batch.expiryPrecision == 'month'
-              ? '精确到月'
-              : batch.expiryPrecision == 'day'
-              ? '精确到日'
-              : '未知'}）',
-        ),
-        Text(
-          '开封状态：${_openedLabel(batch.openedState)}${batch.openedAt == null ? '' : ' · ${batch.openedAt}'}',
-        ),
-        if (batch.afterOpeningLimit != null)
-          Text(
-            '开封期限：${batch.afterOpeningLimit!.isDate ? batch.afterOpeningLimit!.date : '${batch.afterOpeningLimit!.value}${batch.afterOpeningLimit!.unit == 'month' ? '个月' : '天'}'} · ${batch.afterOpeningLimit!.source ?? '来源待核对'}',
-          ),
-        if (batch.managementExpiryDate != null)
-          Text(
-            '建议管理期限：${batch.managementExpiryDate}（${batch.managementExpirySource == 'opened' ? '开封期限' : '包装有效期'}）',
-          ),
-        if (batch.storageLocation?.isNotEmpty == true)
-          Text('位置：${batch.storageLocation}'),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            OutlinedButton.icon(
-              onPressed: onQuantity,
-              icon: const Icon(Icons.edit_outlined),
-              label: const Text('修改库存批次'),
-            ),
-            if (onOpen != null)
-              OutlinedButton.icon(
-                onPressed: onOpen,
-                icon: const Icon(Icons.lock_open_outlined),
-                label: const Text('标记开封'),
-              ),
-          ],
-        ),
       ],
-    ),
-  );
+    );
+  }
 }
 
 class _BatchDraft {
@@ -1045,6 +1140,7 @@ class _BatchDraftFormState extends State<_BatchDraftForm> {
     children: [
       TextField(
         controller: quantity,
+        key: const Key('batch-quantity'),
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         decoration: const InputDecoration(labelText: '数量（必填）'),
       ),
@@ -1096,6 +1192,26 @@ class _BatchDraftFormState extends State<_BatchDraftForm> {
         decoration: const InputDecoration(labelText: '存放位置（选填）'),
       ),
       const SizedBox(height: 14),
+      if (widget.batch case final original?)
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: quantity,
+          builder: (context, value, _) {
+            final parsed = parseQuantityByUnit(value.text.trim(), unit);
+            final next = parsed == null
+                ? '待填写'
+                : '${quantityText(parsed)}${unitLabel(unit)}';
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  '原值 ${original.quantityDisplay} → 新值 $next',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ),
+            );
+          },
+        ),
       PrimaryButton(
         label: widget.batch == null ? '新增批次' : '保存修改',
         onPressed: () {

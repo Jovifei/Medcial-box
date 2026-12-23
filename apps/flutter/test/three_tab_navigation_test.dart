@@ -5,6 +5,8 @@ import 'package:flutter/cupertino.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:home_medicine_flutter/app.dart';
+import 'package:home_medicine_flutter/features/home/production_shell.dart';
+import 'package:home_medicine_flutter/features/plan/plans_page.dart';
 import 'package:home_medicine_flutter/data/api_auth_repository.dart';
 import 'package:home_medicine_flutter/data/app_stores.dart';
 import 'package:home_medicine_flutter/models/medicine_models.dart';
@@ -18,6 +20,7 @@ Future<void> _mount(
   WidgetTester tester,
   String location, {
   List<Map<String, Object?>> pending = const [],
+  bool restricted = false,
   List<Map<String, Object?>> families = const [],
   void Function()? onSwitch,
 }) async {
@@ -53,8 +56,33 @@ Future<void> _mount(
           headers: {'content-type': 'application/json'},
         );
       }
+      if (restricted && request.url.path.endsWith('/notifications/pending')) {
+        return http.Response(
+          jsonEncode({
+            'error': {'code': 'FORBIDDEN', 'message': '关闭'},
+          }),
+          403,
+          headers: {'content-type': 'application/json'},
+        );
+      }
       final data = switch (request.url.path) {
-        '/api/v1/medicines' => {'medicines': []},
+        '/api/v1/families/stocktakes/current' =>
+          restricted
+              ? {
+                  'stocktake': {
+                    'id': 'check',
+                    'items': [
+                      {'result': 'saved'},
+                      {'result': 'conflict'},
+                    ],
+                  },
+                }
+              : {},
+        '/api/v1/medicines' => {
+          'medicines': [
+            if (restricted) {'id': 'fixture', 'name': '本地待核对', 'batches': []},
+          ],
+        },
         '/api/v1/families/current' => {
           'family': {
             'id': 'family-a',
@@ -89,7 +117,7 @@ void main() {
   ) async {
     await _mount(tester, '/home');
     final bar = tester.widget<CupertinoTabBar>(find.byType(CupertinoTabBar));
-    expect(bar.items.length, 3);
+    expect(bar.items.map((i) => i.label), ['药箱', '关注', '我的']);
     expect(bar.currentIndex, 0);
     expect(find.text('录入第一种药'), findsNothing);
     expect(find.widgetWithText(FloatingActionButton, '录入'), findsOneWidget);
@@ -104,20 +132,23 @@ void main() {
     expect(find.text('我的'), findsWidgets);
   });
 
-  testWidgets('old pending link opens attention inside the cabinet', (
-    tester,
-  ) async {
-    await _mount(tester, '/home?tab=pending');
-    expect(
-      tester.widget<CupertinoTabBar>(find.byType(CupertinoTabBar)).currentIndex,
-      0,
-    );
-    expect(find.text('待处理事项'), findsOneWidget);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.text('待处理事项'), findsNothing);
-    expect(find.widgetWithText(TextButton, '测试家庭'), findsOneWidget);
-  });
+  testWidgets(
+    'old pending link opens the attention tab and returns to the cabinet',
+    (tester) async {
+      await _mount(tester, '/home?tab=pending');
+      expect(
+        tester
+            .widget<CupertinoTabBar>(find.byType(CupertinoTabBar))
+            .currentIndex,
+        1,
+      );
+      expect(find.text('待处理事项'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('待处理事项'), findsNothing);
+      expect(find.widgetWithText(TextButton, '测试家庭'), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'attention counts unique medicines and keeps cabinet stocktake separate',
@@ -166,6 +197,13 @@ void main() {
       expect(find.text('提醒事项 2 种 · 药箱盘点'), findsOneWidget);
       await tester.tap(find.text('提醒事项 2 种 · 药箱盘点'));
       await tester.pumpAndSettle();
+      expect(find.text('需关注 2 种'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('attention-低库存')));
+      await tester.pumpAndSettle();
+      expect(find.text('甲已过期'), findsNothing);
+      expect(find.text('甲库存不足'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('attention-低库存')));
+      await tester.pumpAndSettle();
       expect(find.text('甲已过期'), findsOneWidget);
       expect(find.text('甲库存不足'), findsOneWidget);
       expect(find.text('乙日期待核对'), findsOneWidget);
@@ -173,6 +211,19 @@ void main() {
       expect(find.text('资料待补充'), findsNothing);
     },
   );
+
+  testWidgets('attention works without the first-release reminder endpoint', (
+    tester,
+  ) async {
+    await _mount(tester, '/home', restricted: true);
+    await tester.tap(find.text('关注'));
+    await tester.pumpAndSettle();
+    expect(find.text('本地待核对'), findsOneWidget);
+    expect(find.text('已保存 1 / 2 批'), findsOneWidget);
+    await tester.tap(find.text('药箱'));
+    await tester.pumpAndSettle();
+    expect(find.text('关注事项暂不可用，点击重试'), findsNothing);
+  });
 
   testWidgets('returning from attention refreshes the cabinet summary', (
     tester,
@@ -199,6 +250,15 @@ void main() {
     tester,
   ) async {
     await _mount(tester, '/home?tab=plans');
+    expect(find.textContaining('今日安排'), findsNothing);
+    // Keep coverage for the internal plan screen without restoring its first-release tab.
+    final shell = tester.widget<ProductionShell>(find.byType(ProductionShell));
+    Navigator.of(tester.element(find.byType(ProductionShell))).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PlansPage(repository: shell.services.plans!),
+      ),
+    );
+    await tester.pumpAndSettle();
     expect(find.textContaining('今日安排'), findsOneWidget);
     expect(find.text('我的用药计划'), findsNothing);
     await tester.tap(find.text('全部计划'));
@@ -217,6 +277,25 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await _mount(tester, '/home');
     expect(find.widgetWithText(FloatingActionButton, '录入'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('attention filters stay reachable at 320 with large text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _mount(tester, '/home?tab=pending', restricted: true);
+    final target = find.byKey(const ValueKey('attention-待核对'));
+    await tester.ensureVisible(target);
+    expect(tester.getSize(target).height, greaterThanOrEqualTo(48));
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('继续盘点'));
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 

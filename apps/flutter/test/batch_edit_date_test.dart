@@ -44,6 +44,22 @@ Future<void> tap(WidgetTester tester,String text) async {
   await tester.pumpAndSettle();
 }
 void main() {
+  testWidgets('tap batch shows live old and new values and cancel writes nothing', (tester) async {
+    final requests = await open(tester);
+    final row = find.byKey(const ValueKey('batch-row-batch'));
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    await tester.enterText(field('数量（必填）'),'0');
+    await tester.pump();
+    expect(find.text('原值 2支 → 新值 0支'),findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(requests.where((r)=>r.method!='GET'),isEmpty);
+    expect(find.byKey(const Key('batch-quantity')),findsNothing);
+  });
+
   testWidgets('edit batch uses Chinese wheel and updates same batch', (tester) async {
     final requests = await open(tester);
     await tap(tester,'修改库存批次');
