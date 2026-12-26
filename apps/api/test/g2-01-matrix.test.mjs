@@ -233,8 +233,9 @@ test("M-11 stocktake submit returns per-item conflict within HTTP 200 and saves 
   const app = await loggedInApp(pool);
   try {
     pool.on(/SELECT id, status, started_at FROM stocktake_sessions/, { rows: [{ id: "session-1", status: "open", started_at: "2026-12-22T00:00:00Z" }], rowCount: 1 });
-    pool.on(/SELECT medicine_id FROM stocktake_items/, { rows: [{ medicine_id: "m-1" }], rowCount: 1 });
-    pool.on(/SELECT medicine_id FROM stocktake_items/, { rows: [{ medicine_id: "m-1" }], rowCount: 1 });
+    for (const result of ["pending", "pending", "saved"]) {
+      pool.on(/SELECT medicine_id, result FROM stocktake_items/, { rows: [{ medicine_id: "m-1", result }], rowCount: 1 });
+    }
     pool.always(/FROM medicines WHERE id = \$1 AND family_id = \$2 AND deleted_at IS NULL FOR UPDATE/, { rows: [medicineRow({ id: "m-1" })], rowCount: 1 });
     pool.on(/SELECT b\.id, b\.version, b\.quantity, b\.unit FROM medicine_batches/, { rows: [{ id: "b-saved", version: 1, quantity: 2, unit: "box" }], rowCount: 1 });
     pool.on(/SELECT b\.id, b\.version, b\.quantity, b\.unit FROM medicine_batches/, { rows: [{ id: "b-conflict", version: 2, quantity: 2, unit: "box" }], rowCount: 1 });
@@ -248,13 +249,16 @@ test("M-11 stocktake submit returns per-item conflict within HTTP 200 and saves 
       payload: { items: [
         { batchId: "b-saved", version: 1, outcome: "adjusted", quantity: 4 },
         { batchId: "b-conflict", version: 1, outcome: "empty" },
+        { batchId: "b-resolved", version: 1, outcome: "empty" },
       ] },
     });
     assert.equal(response.statusCode, 200, response.body);
     assert.deepEqual(response.json().results, [
       { batchId: "b-saved", outcome: "saved", currentVersion: 2 },
       { batchId: "b-conflict", outcome: "conflict", currentVersion: 2 },
+      { batchId: "b-resolved", outcome: "conflict" },
     ]);
+    assert.equal(pool.callsMatching(/UPDATE medicine_batches SET/).length, 1);
     assert.equal(pool.callsMatching(/INSERT INTO audit_events/).length, 1);
     assert.equal(pool.callsMatching(/^ROLLBACK$/).length, 0);
 

@@ -10,6 +10,8 @@ import { applyMigrations } from '../dist/db/migrations.js';
 import { isolatedPostgres } from './helpers/isolated-pg.mjs';
 import { buildServer } from '../dist/app.js';
 import { createTestGateway } from './helpers/fake-wechat.mjs';
+const repoRoot=resolve(import.meta.dirname,'../../..');
+const migrationDir=resolve(import.meta.dirname,'../db/migrations');
 const url=process.env.TEST_DATABASE_URL;
 test('real PG: old two-household upgrade/rerun and session/invitation/product isolation', {skip:!url && process.env.REQUIRE_POSTGRES_TESTS!=='1'},async()=>{
   assert(url,'strict PG resource required');
@@ -18,7 +20,7 @@ test('real PG: old two-household upgrade/rerun and session/invitation/product is
   const oldDir=await mkdtemp(join(tmpdir(),'medbox-legacy-migrations-'));
   let app;
   try {
-    for(const name of await readdir('db/migrations')) if(Number(name.split('_')[0])<=31) await copyFile(join('db/migrations',name),join(oldDir,name));
+    for(const name of await readdir(migrationDir)) if(Number(name.split('_')[0])<=31) await copyFile(join(migrationDir,name),join(oldDir,name));
     await applyMigrations(pool,oldDir);
     const u=(await pool.query("INSERT INTO users(openid) VALUES('synthetic-a'),('synthetic-b') RETURNING *")).rows;
     const f=[];
@@ -44,10 +46,10 @@ test('real PG: old two-household upgrade/rerun and session/invitation/product is
       return snapshot;
     };
     const originalSnapshot=await readSnapshot();
-    const migrationNames=(await readdir('db/migrations')).filter(name=>/^\d+_[a-z0-9_-]+\.sql$/i.test(name)).sort((a,b)=>a.localeCompare(b));
+    const migrationNames=(await readdir(migrationDir)).filter(name=>/^\d+_[a-z0-9_-]+\.sql$/i.test(name)).sort((a,b)=>a.localeCompare(b));
     const expectedReceipts=[];
     for(const name of migrationNames){
-      const sql=await readFile(join('db/migrations',name),'utf8');
+      const sql=await readFile(join(migrationDir,name),'utf8');
       expectedReceipts.push({name,checksum:createHash('sha256').update(sql.replace(/\r\n/g,'\n')).digest('hex')});
     }
     const previousReceiptNames=new Set(originalSnapshot.schemaMigrations.map(receipt=>receipt.name));
@@ -62,17 +64,17 @@ test('real PG: old two-household upgrade/rerun and session/invitation/product is
     const receiptsAfterRerun=(await pool.query('SELECT name,checksum,applied_at FROM schema_migrations ORDER BY name')).rows;
     assert.deepEqual(receiptsAfterRerun,upgradedSnapshot.schemaMigrations,'migration receipts must survive an idempotent rerun unchanged');
     // Artifacts are emitted from real SQL results plus scoped synthetic client input.
-    const artifactDir=resolve('../../var/family-pilot-upgrade',candidateAt('../../').sha);
+    const artifactDir=resolve(repoRoot,'var/family-pilot-upgrade',candidateAt(repoRoot).sha);
     await mkdir(artifactDir,{recursive:true});
     try {
       const put=async(name,bytes)=>{await writeFile(join(artifactDir,name),bytes);return {path:name,sha256:hash(bytes)};};
       const sourcePhotos=[];
       for(const photo of originalSnapshot.photos) sourcePhotos.push({id:photo.id,storageKey:photo.storage_key,...await put(`source-${photo.id}.png`,photoBytes)});
-      const evidence={candidate:candidateAt('../../'),layer:'SYNTHETIC',before:await put('before.json',JSON.stringify(originalSnapshot)),after:await put('after.json',JSON.stringify(upgradedSnapshot)),photos:[],sourcePhotos};
+      const evidence={candidate:candidateAt(repoRoot),layer:'SYNTHETIC',before:await put('before.json',JSON.stringify(originalSnapshot)),after:await put('after.json',JSON.stringify(upgradedSnapshot)),photos:[],sourcePhotos};
       for(const photo of upgradedSnapshot.photos) evidence.photos.push({id:photo.id,storageKey:photo.storage_key,...await put(`after-${photo.id}.png`,photoBytes)});
       const evidenceFile=join(artifactDir,'evidence.json');await writeFile(evidenceFile,JSON.stringify(evidence));
-      verifyEvidence(evidenceFile,{root:'../../'});
-      for(const helper of ['upgrade-persistence-matrix.mjs','release-candidate-hardening.mjs']) execFileSync(process.execPath,[resolve('../../scripts',helper),'--evidence',evidenceFile],{cwd:resolve('../..'),stdio:'pipe'});
+      verifyEvidence(evidenceFile,{root:repoRoot});
+      for(const helper of ['upgrade-persistence-matrix.mjs','release-candidate-hardening.mjs']) execFileSync(process.execPath,[resolve(repoRoot,'scripts',helper),'--evidence',evidenceFile],{cwd:repoRoot,stdio:'pipe'});
     } finally { /* Retain synthetic artifact bytes for exact-SHA CI receipt. */ }
     assert.deepEqual((await pool.query('SELECT row_to_json(m) AS row FROM medicines m ORDER BY id')).rows,before);
     assert.deepEqual((await pool.query('SELECT row_to_json(m) AS row FROM family_members m ORDER BY id')).rows,beforeMembers);
@@ -115,7 +117,7 @@ test('real PG: partially upgraded legacy user keeps two household roles, IDs and
   const fixture=await isolatedPostgres(url);
   const oldDir=await mkdtemp(join(tmpdir(),'medbox-partial-migrations-'));
   try {
-    for(const name of await readdir('db/migrations')) if(Number(name.split('_')[0])<=31) await copyFile(join('db/migrations',name),join(oldDir,name));
+    for(const name of await readdir(migrationDir)) if(Number(name.split('_')[0])<=31) await copyFile(join(migrationDir,name),join(oldDir,name));
     await applyMigrations(fixture.pool,oldDir);
     const users=(await fixture.pool.query("INSERT INTO users(openid) VALUES('synthetic-existing-owner'),('synthetic-other-owner') RETURNING id")).rows;
     const families=(await fixture.pool.query("INSERT INTO families(name,created_by) VALUES('Existing A',$1),('Existing B',$2) RETURNING id",users.map(u=>u.id))).rows;
