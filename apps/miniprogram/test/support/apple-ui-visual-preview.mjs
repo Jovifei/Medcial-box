@@ -84,24 +84,39 @@ const medicine = (id, name, state, quantity, expiry, extra = {}) => ({
   id, name, specification: '10mg × 12片', manufacturer: '合成厂家', activeIngredients: [], populationTags: [], purposeTags: [], isArchived: false,
   purposeCategory: null, leaflet: { reviewStatus: 'unverified', purposeSummary: null },
   stockStatus: { state: quantity === null ? 'unknown' : quantity <= 2 ? 'low' : 'ok' }, expiryState: { state, label: state === 'unknown' ? '有效期未知' : '有效期正常' },
-  batches: [{ id: `${id}-batch`, quantity, unit: 'tablet', expiry: { value: expiry, precision: expiry ? 'day' : 'unknown' }, expiryState: { state }, openedState: 'unopened', storageLocation: '合成药箱', ...extra }],
+  batches: [{ id: `${id}-batch`, quantity, lotNumber: null, confirmedUnitsPerPackage: null, unit: 'tablet', expiry: { value: expiry, precision: expiry ? 'day' : 'unknown' }, expiryState: { state, label: state === 'ok' ? '有效期正常' : '待核对' }, openedState: 'unopened', storageLocation: '合成药箱', ...extra }],
 });
-const home = make('pages/index/index');
-home.applyMedicines([
-  medicine('synthetic-1', '氯雷他定片', 'ok', 8, '2027-06-30'),
+const demo = medicine('synthetic-1', '氯雷他定片', 'ok', 0, '2027-06-30', { storageLocation: '卧室抽屉' });
+demo.batches.push({ ...demo.batches[0], id: 'other-batch', storageLocation: '客厅药柜', quantity: null });
+const medicines = [
+  demo,
   medicine('synthetic-2', '口服补液盐散', 'expiring_soon', 2, '2026-11-25'),
   medicine('synthetic-3', '合成长名称示例：铝碳酸镁咀嚼片（家庭备用）', 'unknown', null, null),
-], '我们的小家');
-home.setData({ loading: false, attentionMedicineCount: 2 });
-const plans = make('pages/medication-plans/medication-plans');
-plans.setData({ loading: false, date: '2026-11-09', isToday: true, hasAnyProfile: true,
-  entries: [], visibleEntries: [{ occurrenceId: 'synthetic-dose', time: '08:00', status: 'pending', statusLabel: '未确认', statusClass: 'pending', careProfileName: '我自己', medicineName: '合成示例用药记录', dosageText: '按已填写医嘱记录', overdue: true, retryAction: '' }],
-  reminderReason: '服药提醒模板尚未配置，计划与今日安排仍可正常使用。' });
+];
+const home = make('pages/index/index');
+home.applyMedicines(medicines, '我们的小家');
+home.onToggleLocations({ currentTarget: { dataset: { id: demo.id } } });
+const detail = make('pages/medicine-detail/medicine-detail');
+detail.applyData(demo, []);
+detail.setData({loading:false});
+const batch = make('pages/batch-edit/batch-edit');
+batch.setData({isEdit:true, originalQuantity:'0盒', quantity:'5', storageLocation:'卧室抽屉', unitIndex:4, expiryValue:'2027-06-30'});
+batch.refreshQuantityPreview();
+modules['../../services/api'].api = {
+  listMedicines: async () => ({ medicines }),
+  getPendingNotifications: async () => ({items:[]}),
+  getCurrentStocktake: async () => ({stocktake:{status:'open',items:[{result:'saved'},{result:'pending'}]}}),
+};
+const pending = make('pages/pending/pending');
+await pending.refresh();
+home.setData({ loading: false, attentionMedicineCount: pending.data.medicineCount });
 const mine = make('pages/mine/mine');
 mine.setData({ familyName: '我们的小家', loading: false, roleLabel: '管理员' });
 const screens = [
   { name: '药箱', path: 'pages/index/index', state: home.data },
-  { name: '用药计划', path: 'pages/medication-plans/medication-plans', state: plans.data },
+  { name: '药品详情', path: 'pages/medicine-detail/medicine-detail', state: detail.data },
+  { name: '批次修改', path: 'pages/batch-edit/batch-edit', state: batch.data },
+  { name: '关注', path: 'pages/pending/pending', state: pending.data },
   { name: '我的', path: 'pages/mine/mine', state: mine.data },
 ];
 const globalCss = await readFile(resolve(root, 'app.wxss'), 'utf8');
@@ -128,7 +143,7 @@ const page = await browser.newPage();
 await page.route('**/*', route => route.abort());
 const results = [];
 for (const { width, scale, file, html } of previews) {
-  await page.setViewportSize({ width: width * 3 + 88, height: 980 });
+  await page.setViewportSize({ width: (width + 20) * screens.length + 48, height: 980 });
   await page.setContent(html);
   await Promise.all(page.frames().slice(1).map(frame => frame.evaluate(async () => { await document.fonts.ready; })));
   const checks = [];

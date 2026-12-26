@@ -1,14 +1,14 @@
 import { peekDirtyDraft } from "../../services/draft-guard";
 
-type Tab = "index" | "plans" | "mine";
+type Tab = "index" | "pending" | "mine";
 const PRIMARY_TABS: Record<string, Tab> = {
   "pages/index/index": "index",
-  "pages/medication-plans/medication-plans": "plans",
+  "pages/pending/pending": "pending",
   "pages/mine/mine": "mine",
 };
 const ROUTE_TABS: Record<string, Tab> = {
   ...PRIMARY_TABS,
-  "pages/pending/pending": "index",
+  "pages/medication-plans/medication-plans": "pending",
   "pages/login/login": "mine",
   "pages/family-entry/family-entry": "mine",
   "pages/family-create/family-create": "mine",
@@ -18,13 +18,13 @@ const ROUTE_TABS: Record<string, Tab> = {
   "pages/batch-edit/batch-edit": "index",
   "pages/export-preview/export-preview": "mine",
   "pages/invite/invite": "mine",
-  "pages/plan-detail/plan-detail": "plans",
-  "pages/plan-create/plan-create": "plans",
+  "pages/plan-detail/plan-detail": "pending",
+  "pages/plan-create/plan-create": "pending",
   "pages/release-notes/release-notes": "mine",
   "pages/care-profiles/care-profiles": "mine",
   "pages/family-settings/family-settings": "mine",
   "pages/app-link/app-link": "mine",
-  "pages/stocktake/stocktake": "index",
+  "pages/stocktake/stocktake": "pending",
   "pages/restock/restock": "mine",
   "pages/trash/trash": "mine",
   "pages/audit/audit": "mine",

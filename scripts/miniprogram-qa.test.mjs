@@ -374,6 +374,57 @@ test('generator can use an approved simulator AppID without making the QA projec
   assertNoOriginals(accepted);
 });
 
+test('isolated dual UI: find both locations, compare a quantity change, save to the selected batch and reload attention', { skip: !integrationSha }, async () => {
+  const project = integrated.projectRoot;
+  const h = harness({ project });
+  h.load(join(project, 'app.js'));
+  h.app.onLaunch();
+  const auth = h.load(join(project, 'services/auth.js'));
+  await auth.loginWithWechat();
+  await auth.ensureLoggedIn();
+  function page(name) {
+    h.load(join(project, 'pages', name, name + '.js'));
+    return makePageContext(h.page);
+  }
+  const event = dataset => ({ currentTarget: { dataset } });
+  const home = page('index');
+  await home.refresh();
+  assert.equal(home.data.items.length, 1);
+  home.onSearchInput({detail: {value: '卧室'}});
+  home.onToggleLocations(event({id:'qa-medicine-1'}));
+  assert.equal(home.data.items[0].displayQuantity, '此处 0盒');
+  assert.equal(home.data.items[0].locations[1].quantity, '数量未知');
+  const detail = page('medicine-detail');
+  detail.setData({medicineId:'qa-medicine-1'});
+  await detail.refresh();
+  assert.equal(detail.data.summaryLocations, '2 处');
+  detail.onAdjustQuantity(event({id:'qa-batch-1'}));
+  detail.onQuantityPanelInput({detail:{value:'3'}});
+  assert.equal(detail.data.quantityPreview, '原值 0盒 → 新值 3盒');
+  detail.onCancelQuantityPanel();
+  const form = page('batch-edit');
+  form.setData({medicineId:'qa-medicine-1', batchId:'qa-batch-1', isEdit:true});
+  await form.loadBatch('qa-medicine-1','qa-batch-1');
+  assert.equal(form.data.originalQuantity, '0盒');
+  form.onFieldInput({...event({field:'quantity'}), detail:{value:'5'}});
+  assert.equal(form.data.nextQuantity, '5盒');
+  await form.onSubmit();
+  await home.refresh();
+  assert.equal(home.data.items[0].displayQuantity, '此处 5盒');
+  assert.equal(home.data.items[0].locations[1].quantity, '数量未知');
+  assert.equal(home.data.items[0].expanded, true);
+  const pending = page('pending');
+  await pending.refresh();
+  assert.equal(pending.data.saved, 1);
+  assert.equal(pending.data.total, 2);
+  assert.equal(pending.data.medicineCount, 1);
+  assert.deepEqual(Array.from(pending.data.riskCounts, row => row.count), Array.from(home.data.riskCounts, row => row.count));
+  const stocktake = page('stocktake');
+  await stocktake.refresh();
+  assert.equal(stocktake.data.items.length, 2);
+  assertNoOriginals(h);
+});
+
 test('real generated login and medicine-entry page run against synthetic adapters; reentry shares only the current Map', async () => {
   const h = harness({ project: generated.projectRoot }); h.load(join(generated.projectRoot, 'app.js'));
   assert.equal(h.productLoads, 1); h.app.onLaunch();

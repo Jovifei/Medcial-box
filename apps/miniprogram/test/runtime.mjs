@@ -100,6 +100,13 @@ export function loadPage(relativePath, { modules = {}, wx = {}, setTimeoutFn = s
         "./ai-api": { aiApi: { generateText: async () => { throw new Error("ai-api must be mocked in this AI summary test"); } } },
       } });
     }
+    if (id.endsWith("/inventory")) {
+      return loadService("services/inventory.ts", { wx: pageWx, modules: {
+        "./quantity-units": loadService("services/quantity-units.ts", { wx: pageWx, modules: {
+          "./input-validation": loadService("services/input-validation.ts", { wx: pageWx }),
+        } }),
+      } });
+    }
     if (id.endsWith("quantity-units")) {
       return loadService("services/quantity-units.ts", { wx: pageWx, modules: {
         "./input-validation": loadService("services/input-validation.ts", { wx: pageWx }),

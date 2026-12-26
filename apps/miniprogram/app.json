@@ -44,8 +44,8 @@
         "text": "药箱"
       },
       {
-        "pagePath": "pages/medication-plans/medication-plans",
-        "text": "用药计划"
+        "pagePath": "pages/pending/pending",
+        "text": "关注"
       },
       {
         "pagePath": "pages/mine/mine",

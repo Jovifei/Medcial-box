@@ -4,17 +4,16 @@ import { loadPage, makePageContext } from "./runtime.mjs";
 
 /**
  * R12 独立创建用药计划页用例：
- * - 用药计划是 tabBar 页，navigateTo 打不开也不能带参；创建流程独立成非 tab 页；
+ * - 用药计划与创建页均为独立非 tab 页；
  * - 从药品详情只带入药品身份，剂量与时间仍手填；
  * - 第一位使用者自动创建“我自己”照护对象；
- * - 保存成功后用 switchTab 回到底部导航页，而不是 navigateTo。
+ * - 保存成功后替换为内部计划列表，不会重复压入创建表单。
  */
 
 class ApiError extends Error {}
 
 const TAB_BAR_PAGES = new Set([
   "/pages/index/index",
-  "/pages/medication-plans/medication-plans",
   "/pages/pending/pending",
   "/pages/mine/mine",
 ]);
@@ -57,6 +56,7 @@ function loadCreatePage({ api = {}, wx = {} } = {}) {
     },
     wx: {
       showToast(options) { toasts.push(options.title); },
+      redirectTo(options) { navigations.push({url:options.url, blocked:TAB_BAR_PAGES.has(options.url), replace:true}); },
       switchTab(options) { switchTabs.push(options.url); options?.success?.({}); },
       // 遵守真实限制：navigateTo 到 tabBar 页会失败，用来抓回归。
       navigateTo(options) {
@@ -152,13 +152,14 @@ test("第一位使用者自动创建“我自己”照护对象", async () => {
   assert.equal(page.data.careProfileIndex, 0);
 });
 
-test("保存成功后用 switchTab 回到用药计划页，绝不 navigateTo 底部导航页", async () => {
+test("保存成功后用 redirectTo 回到内部计划列表，不调用 switchTab", async () => {
   const { load, switchTabs, navigations } = loadCreatePage();
   const page = load();
   await page.bootstrap();
   page.setData({ medicineName: "儿童退烧药", dosageText: "每次 5ml", timeSlots: ["08:00"] });
   await page.onSubmitPlan();
-  assert.deepEqual([...switchTabs], ["/pages/medication-plans/medication-plans"], "tabBar 页只能用 switchTab 到达");
+  assert.deepEqual(switchTabs, []);
+  assert.deepEqual(navigations, [{url:"/pages/medication-plans/medication-plans", blocked:false, replace:true}]);
   assert.equal(navigations.some((item) => item.blocked), false, "不得出现 navigateTo 底部导航页");
 });
 

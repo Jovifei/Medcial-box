@@ -11,9 +11,9 @@ const route = name => `pages/${name}/${name}`;
 const expected = {
   login: "mine", "family-entry": "mine", index: "index", "family-create": "mine",
   "medicine-edit": "index", "medicine-detail": "index", "medicine-photos": "index", "batch-edit": "index",
-  "export-preview": "mine", invite: "mine", pending: "index", "medication-plans": "plans",
-  "plan-detail": "plans", "plan-create": "plans", "release-notes": "mine", "care-profiles": "mine",
-  mine: "mine", "family-settings": "mine", "app-link": "mine", stocktake: "index", restock: "mine",
+  "export-preview": "mine", invite: "mine", pending: "pending", "medication-plans": "pending",
+  "plan-detail": "pending", "plan-create": "pending", "release-notes": "mine", "care-profiles": "mine",
+  mine: "mine", "family-settings": "mine", "app-link": "mine", stocktake: "pending", restock: "mine",
   trash: "mine", audit: "mine", "backup-restore": "mine", "notification-settings": "mine", "account-settings": "mine",
 };
 function fixture({ pages = [], dirty = null, confirm = true } = {}) {
@@ -53,7 +53,7 @@ test("all 26 registered routes have explicit direct-entry highlight ownership", 
 });
 
 test("subpages retain the nearest primary tab and refresh on every show", () => {
-  const tabs = { index: "index", "medication-plans": "plans", mine: "mine" };
+  const tabs = { index: "index", pending: "pending", mine: "mine" };
   const f = fixture();
   f.attach();
   for (const [primary, tab] of Object.entries(tabs)) {
@@ -66,7 +66,7 @@ test("subpages retain the nearest primary tab and refresh on every show", () => 
   f.setStack([{ route: route("mine") }, { route: route("invite") }]); f.show();
   assert.equal(f.component.data.activeTab, "mine");
   f.setStack([{ route: route("pending") }]); f.show();
-  assert.equal(f.component.data.activeTab, "index");
+  assert.equal(f.component.data.activeTab, "pending");
 });
 
 test("empty, unknown and unavailable page stacks fail safely to home", () => {

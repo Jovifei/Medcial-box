@@ -16,7 +16,6 @@ class ApiError extends Error {}
 /** app.json 里注册的底部导航页；navigateTo 到这些页在真实微信下会失败。 */
 const TAB_BAR_PAGES = new Set([
   "/pages/index/index",
-  "/pages/medication-plans/medication-plans",
   "/pages/pending/pending",
   "/pages/mine/mine",
 ]);

@@ -11,7 +11,7 @@
 .detail-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16rpx; margin: 16rpx 0; }
 .detail-metric { min-width: 0; padding: 20rpx; border: 1rpx solid #dce8e0; border-radius: 16rpx; background: #fff; }
 .detail-metric-label { color: #4e6157; font-size: 23rpx; line-height: 1.4; }
-.detail-metric-value { margin-top: 8rpx; color: #174a38; font-size: 27rpx; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+.detail-metric-value { margin-top: 8rpx; color: var(--med-label, #1c1c1e); font-size: 18px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 @media (max-width: 340px) { .detail-summary { grid-template-columns: minmax(0, 1fr); } }
 
 .hero-card {
@@ -175,7 +175,7 @@
 
 .ai-summary-btn {
   flex: none;
-  min-height: 88rpx;
+  min-height: 48px;
   min-width: 160rpx;
   display: flex;
   align-items: center;
@@ -485,3 +485,8 @@
 /* em 随内容字号增大；动作和嵌入导航在同一容器内自然堆叠，不猜测导航高度。 */
 .detail-actions-spacer { height: calc(8em + env(safe-area-inset-bottom)); }
 .detail-actions .btn { min-width: 0; }
+
+.batch-facts { display: flex; flex-wrap: wrap; gap: 12px; padding: 12px 0 4px; }
+.batch-fact { flex: 1 0 64px; min-width: 0; overflow-wrap: anywhere; font-size: 15px; font-weight: 600; }
+.batch-fact:last-child { flex-basis: 96px; }
+.fact-label { display: block; font-size: 13px; color: var(--med-secondary, #636366); font-weight: 400; margin-bottom: 4px; }

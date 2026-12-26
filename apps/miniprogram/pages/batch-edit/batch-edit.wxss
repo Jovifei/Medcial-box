@@ -11,4 +11,4 @@
   opacity: 0.6;
 }
 
-.opening-toggle { padding: 14rpx 0 18rpx; color: var(--med-accent, #087f5b); font-size: 23rpx; font-weight: 650; }
+.opening-toggle { display: flex; align-items: center; min-height: 48px; box-sizing: border-box; padding: 14rpx 0 18rpx; color: var(--med-accent, #087f5b); font-size: 14px; font-weight: 650; }

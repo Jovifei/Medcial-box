@@ -85,8 +85,8 @@ test('关注分组按真实在库状态划分，筛选排序和清除私有视�
     items: Array.from(group.items, item => [item.id, item.attentionLabel]),
   }));
   assert.deepEqual(groups, [
-    { title: '需要关注', items: [['expired', '已过期或开封期限已到'], ['soon', '临期'], ['low', '库存不足'], ['zero', '已用完']] },
-    { title: '其他库存', items: [['normal', ''], ['unknown', ''], ['handled', '']] },
+    { title: '需要关注', items: [['expired', '已过期或开封期限已到'], ['soon', '临期'], ['low', '库存不足'], ['zero', '已用完'], ['unknown', '待核对']] },
+    { title: '其他库存', items: [['normal', ''], ['handled', '']] },
   ]);
   assert.equal(page.data.items.find(item => item.id === 'handled').state, 'unknown');
   assert.equal(page.data.items.find(item => item.id === 'handled').expiryText, '批次均已处理');
@@ -185,7 +185,7 @@ test('quantity display preserves unknown, zero and separate units without packag
     batch('tablets', { quantity: 5, unit: 'tablet' }), batch('ml', { quantity: 0.125, unit: 'ml' }),
     batch('handled', { quantity: 77, dispositionStatus: 'handled' }),
   ])]);
-  assert.equal(page.data.items[0].quantityText, '数量未知 / 已用完 / 2盒 / 5片 / 0.125毫升');
+  assert.equal(page.data.items[0].quantityText, '2盒 + 5片 + 0.125毫升 + 数量未知');
   select(page, 'unknown');
   assert.deepEqual(ids(page), ['quantities']);
 });

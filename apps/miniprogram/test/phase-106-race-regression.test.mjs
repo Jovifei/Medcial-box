@@ -5,6 +5,7 @@ import { loadPage, makePageContext } from './runtime.mjs';
 import { harness, edit } from './photo-queue-test-harness.mjs';
 
 function deferred() { let resolve; const promise = new Promise(done => { resolve = done; }); return {promise,resolve}; }
+const attentionReads = { listMedicines: async()=>({medicines:[]}), getCurrentStocktake: async()=>({stocktake:null}) };
 function fixture(pagePath, api) {
   const {definition}=loadPage(pagePath,{modules:{
     '../../services/api':{api, ApiError:class ApiError extends Error{}, readToken:()=> 'synthetic-token'},
@@ -18,7 +19,7 @@ test('pending and restock ignore same-session out-of-order responses',async()=>{
     ['pages/restock/restock.ts','listRestockItems',name=>({items:[{id:name,status:'needed',desiredQuantity:null,unit:'box'}]}),page=>page.data.items[0].id],
   ]){
     const replies=[];
-    const page=fixture(route,{[method]:()=>{const gate=deferred();replies.push(gate);return gate.promise;}});
+    const page=fixture(route,{...attentionReads,[method]:()=>{const gate=deferred();replies.push(gate);return gate.promise;}});
     const older=page.refresh();await tick();
     const newer=page.refresh();await tick();
     assert.equal(replies.length,2,route);
@@ -97,7 +98,7 @@ test('cross-family pending result never refills the next household after session
   const requests=[];
   const {definition}=loadPage('pages/pending/pending.ts',{modules:{
     '../../services/api':{
-      api:{getPendingNotifications:()=>{const d=deferred();requests.push(d);return d.promise;}},
+      api:{...attentionReads,getPendingNotifications:()=>{const d=deferred();requests.push(d);return d.promise;}},
       ApiError:class ApiError extends Error{},
       captureSessionIdentity:()=>({token:actor,generation}),
       isCurrentSession:identity=>identity.token===actor&&identity.generation===generation,
@@ -143,7 +144,7 @@ test('existing pending A items clear synchronously before family B async load co
   const response=deferred();
   const {definition}=loadPage('pages/pending/pending.ts',{modules:{
     '../../services/api':{
-      api:{getPendingNotifications:()=>actor==='A'?Promise.resolve({items:[{id:'A-private'}]}):response.promise},
+      api:{...attentionReads,getPendingNotifications:()=>actor==='A'?Promise.resolve({items:[{id:'A-private'}]}):response.promise},
       ApiError:class ApiError extends Error{},
       captureSessionIdentity:()=>({token:actor,generation}),
       isCurrentSession:id=>id.token===actor&&id.generation===generation,

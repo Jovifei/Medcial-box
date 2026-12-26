@@ -2,7 +2,7 @@ import { api, ApiError, readToken, captureSessionIdentity, isCurrentSession } fr
 import { scopedStorageKey } from "../../services/session-scope";
 import { ensureLoggedIn } from "../../services/auth";
 import { PURPOSE_TAG_OPTIONS, purposeCategoryLabel } from "../../services/medicine-tags";
-import { quantityUnitShort } from "../../services/quantity-units";
+import { inventoryChecks, inventoryRisks, riskCounts, stockLocations, stockQuantity, type Risk } from "../../services/inventory";
 import type {
   ExpiryState,
   MedicationSummary,
@@ -49,28 +49,20 @@ interface CabinetItem {
   coverPhotoPath: string;
   /** 存放位置摘要（去重后最多两处，多余合并为「等 N 处」；无则空串）。 */
   locationText: string;
+  locations: ReturnType<typeof stockLocations>;
+  risks: Risk[];
+  expanded: boolean;
+  locationAction: string;
+  displayPlace: string;
+  displayQuantity: string;
   /** 开封状态文案（S5-A：显式化此前静默的开封态，空串=无已开封批次）。 */
   openedText: string;
   /** 是否已归档（归档不驱动到期提醒，但首页需明确标注）。 */
   isArchived: boolean;
 }
 
-type CabinetFilter = "all" | "expiring" | "low" | "missing" | "expired" | "opened" | "archived" | "unknown" | "exhausted" | "pending";
+type CabinetFilter = "all" | "expiring" | "low" | "missing" | "expired" | "opened" | "archived" | "unknown" | "exhausted" | "pending" | "expiry_due" | "needs_check" | "low_stock";
 
-
-function quantitySummary(medicine: MedicationSummary): string {
-  // B23：卡片数量摘要只统计当前在库批次，已处置（handled）历史不再显示。
-  const inCabinet = medicine.batches.filter((batch) => batch.dispositionStatus !== "handled");
-  if (inCabinet.length === 0) {
-    return medicine.batches.length > 0 ? "批次均已处理" : "暂无批次记录";
-  }
-  const parts = inCabinet.map((batch) => {
-    if (batch.quantity === null) return "数量未知";
-    if (batch.quantity === 0) return "已用完";
-    return `${batch.quantity}${quantityUnitShort(batch.unit)}`;
-  });
-  return parts.join(" / ");
-}
 
 function purposeText(medicine: MedicationSummary): string {
   if (medicine.purposeCategory !== null && medicine.purposeCategory !== "") {
@@ -117,12 +109,8 @@ function toCabinetItem(medicine: MedicationSummary): CabinetItem {
     unknown: "有效期未知",
   };
   // S5-A「完整状态」：存放位置 + 开封态在 TS 预计算成文案，模板只读取字段（延续 R17）。
-  const locations: string[] = [];
-  for (const batch of inCabinet) {
-    const raw = batch.storageLocation;
-    const value = typeof raw === "string" ? raw.trim() : "";
-    if (value !== "" && !locations.includes(value)) locations.push(value);
-  }
+  const places = stockLocations(inCabinet);
+  const locations = places.map(p => p.place).filter(Boolean);
   const locationText = locations.length === 0
     ? ""
     : locations.length <= 2
@@ -130,13 +118,14 @@ function toCabinetItem(medicine: MedicationSummary): CabinetItem {
       : `${locations.slice(0, 2).join(" / ")} 等 ${locations.length} 处`;
   const openedCount = inCabinet.filter((batch) => batch.openedState === "opened").length;
   const openedText = openedCount === 0 ? "" : openedCount === 1 ? "已开封" : `已开封 · ${openedCount} 批`;
-  const isExhausted = inCabinet.length > 0 && inCabinet.every((batch) => batch.quantity === 0);
+  const isExhausted = inCabinet.length > 0 && (medicine.stockStatus?.state === "exhausted" || inCabinet.every((batch) => batch.quantity === 0));
   const stockState = medicine.stockStatus?.state ?? "unknown";
-  const attentionLabel = medicine.isArchived || inCabinet.length === 0 ? ""
-    : state === "expired" ? "已过期或开封期限已到"
+  const risks = inventoryRisks(medicine);
+  const attentionLabel = medicine.isArchived ? ""
+    : risks.includes("expired") ? "已过期或开封期限已到"
     : isExhausted ? "已用完"
-      : state === "due_this_month" || state === "expiring_soon" ? "临期"
-        : stockState === "low" ? "库存不足" : "";
+      : risks.includes("expiry_due") ? "临期"
+        : risks.includes("low_stock") ? "库存不足" : risks.includes("needs_check") ? "待核对" : "";
   const attentionClass = state === "expired" || attentionLabel === "已用完" ? "expired" : "soon";
   return {
     id: medicine.id,
@@ -144,7 +133,11 @@ function toCabinetItem(medicine: MedicationSummary): CabinetItem {
     name: medicine.name,
     specification: medicine.specification ?? "规格未记录",
     purpose: purposeText(medicine),
-    quantityText: quantitySummary(medicine),
+    quantityText: inCabinet.length ? stockQuantity(inCabinet) : medicine.batches.length ? "批次均已处理" : "暂无批次记录",
+    risks,
+    locations: places,
+    locationAction: locations.length === places.length ? "共 " + locations.length + " 处" : "查看位置",
+    expanded: false, displayPlace: "", displayQuantity: "",
     expiryText: dateRecords.length > 0
       ? (dateRecords[0].source === "opened" ? `截止：${dateRecords[0].date}（开封期优先）` : `截止：${dateRecords[0].date}`)
       : medicine.batches.length > 0 && inCabinet.length === 0 ? "批次均已处理" : medicine.expiryState?.label ?? "有效期未知",
@@ -166,7 +159,7 @@ function toCabinetItem(medicine: MedicationSummary): CabinetItem {
       medicine.activeIngredients.length === 0 || medicine.leaflet.reviewStatus === "unverified",
     searchText: [medicine.name, medicine.specification, medicine.manufacturer,
       medicine.approvalNumber, ...medicine.activeIngredients,
-      ...medicine.batches.map((batch) => batch.storageLocation)]
+      ...locations]
       .filter((value): value is string => typeof value === "string")
       .join(" ").toLocaleLowerCase(),
     isExample: false,
@@ -203,6 +196,8 @@ function withDisplayTags(item: CabinetItem): CabinetItem {
 }
 
 interface IndexPageData {
+  riskCounts: ReturnType<typeof riskCounts>;
+  expandedIds: string[];
   stageLabel: string;
   isExample: boolean;
   isFiltered: boolean;
@@ -245,6 +240,7 @@ interface IndexPageData {
 
 Page({
   data: {
+    riskCounts: riskCounts([]), expandedIds: [] as string[],
     stageLabel: "药箱首页",
     isExample: false,
     isFiltered: false,
@@ -285,6 +281,7 @@ Page({
     savedMessage: "",
     filterPanel: "",
     statusMoreExpanded: false,
+    filtersVisible: false,
   },
 
   redirecting: false,
@@ -311,7 +308,7 @@ Page({
     ++this.coverToken;
     this.coverCacheOwner = "";
     this.coverCache = null;
-    this.setData({ allItems: [], items: [], itemGroups: [], cabinetCount: 0, familyName: "", errorMessage: "", errorStale: false, loading: true,
+    this.setData({ allItems: [], items: [], itemGroups: [], expandedIds: [], riskCounts: riskCounts([]), cabinetCount: 0, familyName: "", errorMessage: "", errorStale: false, loading: true,
       highlightedId: "", savedMessage: "",
       expiredCount: 0, expiringCount: 0, lowStockCount: 0, missingInfoCount: 0, pendingCount: 0,
       attentionMedicineCount: 0, attentionMedicineIds: [], attentionStocktake: false, attentionUnavailable: false });
@@ -327,7 +324,7 @@ Page({
       this.displayedIdentity = identity;
       this.coverCacheOwner = "";
       this.coverCache = null;
-      this.setData({ allItems: [], items: [], itemGroups: [], cabinetCount: 0, familyName: "", errorMessage: "", errorStale: false,
+      this.setData({ allItems: [], items: [], itemGroups: [], expandedIds: [], riskCounts: riskCounts([]), cabinetCount: 0, familyName: "", errorMessage: "", errorStale: false,
         expiredCount: 0, expiringCount: 0, lowStockCount: 0, missingInfoCount: 0, pendingCount: 0,
         attentionMedicineCount: 0, attentionMedicineIds: [], attentionStocktake: false, attentionUnavailable: false });
     }
@@ -386,7 +383,7 @@ Page({
         try {
           const pending = await api.getPendingNotifications();
           if (!current()) return;
-          this.applyAttention(pending.items);
+          this.applyAttention(inventoryChecks(list.medicines, pending.items));
         } catch (error) {
           if (!acceptFailure(error)) return;
           if (error instanceof ApiError && (error.statusCode === 401 || error.code === "UNAUTHENTICATED")) {
@@ -397,6 +394,10 @@ Page({
           if (error instanceof ApiError && (error.code === "SESSION_SCOPE_CHANGED" || error.code === "FAMILY_NOT_FOUND")) {
             this.clearPrivateView();
             wx.reLaunch({ url: "/pages/family-entry/family-entry" });
+            return;
+          }
+          if (error instanceof ApiError && error.statusCode === 403 && error.code === "FORBIDDEN") {
+            this.applyAttention(inventoryChecks(list.medicines, []));
             return;
           }
           this.setData({ attentionMedicineCount: 0, attentionMedicineIds: [], attentionStocktake: false,
@@ -530,7 +531,7 @@ Page({
       familyName: "",
       allItems: [],
       items: [],
-      itemGroups: [],
+      itemGroups: [], expandedIds: [], riskCounts: riskCounts([]),
       cabinetCount: 0,
       expiredCount: 0,
       expiringCount: 0,
@@ -549,27 +550,38 @@ Page({
   applyFilter(): void {
     const data = this.data as IndexPageData;
     const keyword = data.keyword.trim().toLocaleLowerCase();
-    const filtered = data.allItems.filter((item) => {
+    const matches = data.allItems.filter((item) => {
       const matchesKeyword = keyword === "" || item.searchText.includes(keyword);
       const matchesArchive = data.filterKind === "archived" ? item.isArchived : !item.isArchived;
-      const matchesFilter = (data.filterKind === "all" ||
-        (data.filterKind === "expiring" && (item.state === "expired" || item.state === "due_this_month" || item.state === "expiring_soon")) ||
-        (data.filterKind === "low" && (item.stockState === "low" || item.stockState === "exhausted" || item.isExhausted)) ||
-        (data.filterKind === "missing" && item.needsInfo) ||
-        (data.filterKind === "expired" && item.state === "expired") ||
-        (data.filterKind === "opened" && item.openedText !== "") ||
-        (data.filterKind === "archived" && item.isArchived) ||
-        (data.filterKind === "unknown" && (item.hasUnknownQuantity || item.hasUnknownExpiry)) ||
-        (data.filterKind === "exhausted" && item.isExhausted) ||
-        (data.filterKind === "pending" && data.attentionMedicineIds.includes(item.id))) && matchesArchive;
       // 人群/用途多选：同一维度任选匹配（some），不同维度需同时满足。
       const matchesPopulation = data.selectedPopulations.length === 0 ||
         item.populationTags.some((tag) => data.selectedPopulations.includes(tag.kind));
       const matchesPurpose = data.selectedPurposes.length === 0 ||
         item.purposeTags.some((label) => data.selectedPurposes.includes(label));
-      return matchesKeyword && matchesFilter && matchesPopulation && matchesPurpose;
+      return matchesKeyword && matchesArchive && matchesPopulation && matchesPurpose;
     });
-    const items = filtered.map(withDisplayTags).sort((left, right) => {
+    const filtered = matches.filter(item => {
+      switch (data.filterKind) {
+        case "archived":
+        case "all": return true;
+        case "expiring": return item.risks.includes("expired") || item.risks.includes("expiry_due");
+        case "low": return item.risks.includes("low_stock");
+        case "missing": return item.needsInfo;
+        case "opened": return item.openedText !== "";
+        case "unknown": return item.hasUnknownQuantity || item.hasUnknownExpiry;
+        case "exhausted": return item.isExhausted;
+        case "pending": return data.attentionMedicineIds.includes(item.id);
+        default: return item.risks.includes(data.filterKind);
+      }
+    });
+    const items = filtered.map(item => {
+      const hit = keyword ? item.locations.find(loc => loc.place.toLocaleLowerCase().includes(keyword)) : undefined;
+      const multi = item.locations.length > 1;
+      return { ...withDisplayTags(item), expanded: data.expandedIds.includes(item.id),
+        displayPlace: (hit ?? item.locations[0])?.label ?? "",
+        displayQuantity: (multi ? hit ? "此处 " : "共 " : "") + (hit?.quantity ?? item.quantityText),
+      };
+    }).sort((left, right) => {
       if (data.sortKey === "recent") return right.updatedAt.localeCompare(left.updatedAt);
       if (data.sortKey === "name") return left.name.localeCompare(right.name, "zh-Hans-CN");
       // B19：未知日期两种方向都置末；已知日期按方向比较，同日期保持稳定排序。
@@ -580,7 +592,7 @@ Page({
       return data.sortKey === "deadline_desc" ? -compared : compared;
     });
     const tagFiltersActive = data.selectedPopulations.length > 0 || data.selectedPurposes.length > 0 || data.sortKey !== "deadline_asc";
-    const labels: Record<CabinetFilter, string> = { all: "全部", expiring: "临期/过期", expired: "已过期", low: "库存不足", missing: "资料完善建议", opened: "已开封", archived: "已归档", unknown: "数量/日期未知", exhausted: "已用完", pending: "需关注" };
+    const labels: Record<CabinetFilter, string> = { all: "全部", expiring: "临期/过期", expired: "已过期", low: "库存不足", missing: "资料完善建议", opened: "已开封", archived: "已归档", unknown: "数量/日期未知", exhausted: "已用完", pending: "需关注", expiry_due: "临期", low_stock: "低库存", needs_check: "待核对" };
     const populations = POPULATION_CHIPS.filter((chip) => data.selectedPopulations.includes(chip.value)).map((chip) => chip.label);
     const summary = [labels[data.filterKind], ...populations, ...data.selectedPurposes, data.sortLabels[data.sortIndex]].join(" · ");
     const hasActiveFilters = data.filterKind !== "all" || tagFiltersActive;
@@ -591,7 +603,7 @@ Page({
         { title: "需要关注", items: items.filter((item) => item.attentionLabel !== "") },
         { title: "其他库存", items: items.filter((item) => item.attentionLabel === "") },
       ].filter((group) => group.items.length > 0);
-    this.setData({ items, itemGroups, cabinetCount: data.allItems.filter((item) => !item.isArchived).length,
+    this.setData({ items, itemGroups, riskCounts: riskCounts(matches), cabinetCount: data.allItems.filter((item) => !item.isArchived).length,
       filterLabel: labels[data.filterKind], filterSummary: summary, hasActiveFilters,
       isFiltered });
   },
@@ -642,6 +654,10 @@ Page({
     this.applyFilter();
   },
 
+  onToggleFilters(): void {
+    this.setData({ filtersVisible: !this.data.filtersVisible, filterPanel: "" });
+  },
+
   onOpenFilterPanel(event: { currentTarget: { dataset: { panel?: string } } }): void {
     const panel = event.currentTarget.dataset.panel ?? "";
     this.setData({ filterPanel: this.data.filterPanel === panel ? "" : panel,
@@ -676,6 +692,14 @@ Page({
     this.applyFilter();
   },
 
+  onToggleLocations(event: { currentTarget: { dataset: { id?: string } } }): void {
+    const id = event.currentTarget.dataset.id;
+    if (!id || !this.data.items.some(item => item.id === id && item.locations.length > 1)) return;
+    const ids = this.data.expandedIds;
+    this.setData({ expandedIds: ids.includes(id) ? ids.filter(value => value !== id) : [...ids, id] });
+    this.applyFilter();
+  },
+
   onTapMedicine(event: { currentTarget: { dataset: { id?: string } } }): void {
     const id = event.currentTarget.dataset.id;
     if (!id || id.startsWith("example-")) return;
@@ -686,7 +710,7 @@ Page({
     wx.navigateTo({ url: "/pages/medicine-edit/medicine-edit" });
   },
 
-  onOpenAttention(): void { wx.navigateTo({ url: "/pages/pending/pending" }); },
+  onOpenAttention(): void { wx.switchTab({ url: "/pages/pending/pending" }); },
 
   onTapFamily(): void {
     wx.navigateTo({ url: "/pages/family-settings/family-settings" });

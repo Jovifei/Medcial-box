@@ -1,15 +1,22 @@
 .page { padding-bottom: 60rpx; }
-.home-header { padding: 18rpx 4rpx 24rpx; }
-.title { font-size: 38rpx; font-weight: 700; }
-.subtitle { margin-top: 8rpx; color: var(--med-secondary, #636366); font-size: 22rpx; line-height: 1.55; }
+.attention-heading { margin: 4px 0 12px; font-size: 22px; font-weight: 600; }
+.stocktake-header, .attention-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.stocktake-header { font-size: 17px; font-weight: 600; }
+.stocktake-saved { margin: 8px 0 4px; color: var(--med-secondary, #636366); font-size: 14px; }
+.stocktake-overview .btn { margin-top: 12px; min-height: 48px; }
+.attention-list { background: #fff; border-radius: 14px; padding: 0 14px; margin: 12px 0; }
+.attention-row { padding: 12px 0; min-height: 48px; border-bottom: 1px solid var(--med-inset, #f2f2f7); }
+.attention-row:last-child { border: none; }
+.attention-main { min-width: 0; overflow-wrap: anywhere; }
 .error-card { border-color: var(--med-danger-line, #efc8c3); background: var(--med-danger-tint, #fff0ee); }
 .empty-card { margin-top: 18rpx; padding: 38rpx 24rpx; border: 1rpx dashed var(--med-line, #dcdce1); border-radius: 20rpx; background: #fff; text-align: center; }
 .empty-mark { margin-bottom: 12rpx; color: var(--med-accent, #087f5b); font-size: 56rpx; }
 .pending-card { padding: 24rpx; }
-.pending-type { display: inline-block; padding: 6rpx 12rpx; border-radius: 999rpx; background: var(--med-danger-tint, #fff0ee); color: var(--med-danger, #b42318); font-size: 20rpx; }
-.pending-name { margin-top: 12rpx; font-size: 28rpx; font-weight: 700; }
-.pending-label { margin-top: 8rpx; color: var(--med-secondary, #636366); font-size: 23rpx; line-height: 1.55; }
-.pending-date { margin-top: 6rpx; color: var(--med-secondary, #636366); font-size: 21rpx; }
+.pending-type { flex: 0 0 auto; color: var(--med-accent, #087f5b); font-size: 13px; font-weight: 600; }
+.pending-name { font-size: 16px; font-weight: 600; line-height: 1.4; }
+.pending-label, .pending-date { margin-top: 4px; color: var(--med-secondary, #636366); font-size: 14px; line-height: 1.45; }
 .footnote { margin: 22rpx 8rpx; }
 
 .pending-collapse { min-height: 48px; display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; }
+.progress-track { height: 5px; border-radius: 3px; overflow: hidden; background: var(--med-inset, #f2f2f7); }
+.progress-value { height: 100%; background: var(--med-accent, #087f5b); }

@@ -21,6 +21,9 @@
 .search-lens::after { position: absolute; right: -5px; bottom: -3px; width: 6px; height: 1.5px; border-radius: 2px; background: var(--med-secondary, #636366); content: ""; transform: rotate(45deg); }
 .search-input { flex: 1; min-width: 0; height: 48px; font-size: 13px; text-align: left; }
 .clear-search { min-width: 48px; min-height: 48px; display: flex; align-items: center; justify-content: center; color: var(--med-accent, #087f5b); font-size: 13px; }
+.cabinet-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.filters-toggle { display: flex; align-items: center; min-height: 48px; font-size: 14px; font-weight: 600; color: var(--med-accent, #087f5b); }
+.result-count { color: var(--med-secondary, #636366); font-size: 14px; }
 .attention-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; margin-bottom: 8px; padding: 10px 12px; box-sizing: border-box; border-radius: 10px; background: #fff; color: var(--med-label, #1c1c1e); font-size: 13px; line-height: 1.5; }
 .attention-copy { display: flex; align-items: center; min-width: 0; gap: 10px; }
 .attention-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: #c47700; }
@@ -43,12 +46,12 @@
 .empty-card .hint { font-size: 13px; text-align: center; overflow-wrap: anywhere; }
 .empty-mark { margin-bottom: 16px; }
 .empty-pill-art { width: 36px; height: 18px; margin: 0 auto; border: 2px solid var(--med-accent, #087f5b); border-radius: 12px; transform: rotate(-30deg); }
-.list-caption { display: flex; justify-content: space-between; gap: 8px; margin: 16px 4px 8px; font-size: 13px; font-weight: 600; color: #174a38; }
+.list-caption { display: flex; justify-content: space-between; gap: 8px; margin: 8px 4px; font-size: 13px; font-weight: 600; color: #174a38; }
 .medicine-list { border: 1px solid #dce8e0; border-radius: 12px; overflow: hidden; background: #fff; }
 .medicine-card { padding: 16px; border-bottom: 1px solid var(--med-inset, #f2f2f7); background: #fff; }
 .medicine-card:last-child { border-bottom: 0; }
 .medicine-card.archived { background: #fafafa; }
-.medicine-card-head { display: flex; align-items: flex-start; gap: 12px; }
+.medicine-card-head { min-height: 48px; display: flex; align-items: flex-start; gap: 12px; }
 .medicine-thumb-box { flex: 0 0 auto; }
 .medicine-thumb { width: 46px; height: 46px; border-radius: 10px; background: var(--med-inset, #f2f2f7); }
 .medicine-thumb.placeholder { display: flex; align-items: center; justify-content: center; }
@@ -59,18 +62,23 @@
 .medicine-name { flex: 1 1 100px; min-width: 0; color: var(--med-label, #1c1c1e); font-size: 16px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 .badge { max-width: 100%; font-size: 11px; padding: 3px 6px; border-radius: 5px; white-space: normal; }
 .medicine-spec { margin-top: 4px; color: var(--med-secondary, #636366); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
-.medicine-summary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 10px; margin: 10px 0 0 58px; }
-@media (max-width: 360px) {
-  /* 320 宽 + 200% 字号：两列指标过窄，改为上下排列，日期不再逐段拆行。 */
-  .medicine-summary { grid-template-columns: minmax(0, 1fr); }
-}
-.summary-metric { display: flex; min-width: 0; flex-direction: column; }
-.summary-label { color: var(--med-secondary, #636366); font-size: 11px; }
-.summary-primary, .expiry-line { color: var(--med-label, #1c1c1e); font-size: 13px; line-height: 1.5; }
-/* 大字号下日期类数字串不逐字拆行；长说明文本仍可换行。 */
+.medicine-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 6px 0 2px; }
+.summary-metric { min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+.stock-place { color: #075f45; }
+.summary-primary { font-size: 16px; font-weight: 600; color: var(--med-label, #1c1c1e); }
+.place-toggle { min-height: 48px; min-width: 48px; display: flex; align-items: center; margin-left: auto; font-size: 14px; color: var(--med-accent, #087f5b); }
+.place-table { background: var(--med-inset, #f2f2f7); padding: 4px 12px; border-radius: 10px; margin: 4px 0 8px; }
+.place-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; font-size: 14px; padding: 8px 0; overflow-wrap: anywhere; }
+.place-row text:last-child { text-align: right; font-weight: 600; }
 .summary-primary, .expiry-line { overflow-wrap: normal; }
+.expiry-line { color: var(--med-secondary, #636366); font-size: 13px; line-height: 1.5; overflow-wrap: normal; }
 .expiry-date { white-space: nowrap; }
-.summary-divider { display: none; }
+@media (max-width: 360px) {
+  .medicine-summary { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .place-toggle { margin-left: 0; }
+  .place-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .place-row text:last-child { text-align: left; }
+}
 .tag-row, .medicine-status-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0 58px; }
 .medicine-tag, .status-pill { padding: 2px 6px; border-radius: 5px; font-size: 11px; line-height: 1.5; color: var(--med-secondary, #636366); background: var(--med-inset, #f2f2f7); }
 .stock-warning { margin: 8px 0 0 58px; color: var(--med-warning, #8a5700); font-size: 12px; line-height: 1.5; }

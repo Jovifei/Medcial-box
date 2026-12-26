@@ -79,6 +79,7 @@
     </view>
   </view>
 
+  <view class="quantity-preview" wx:if="{{isEdit && !batchLoading && !loadFailed}}">原值 {{originalQuantity}} → 新值 {{nextQuantity}}</view>
   <view class="btn btn-primary {{submitting || batchLoading || loadFailed ? 'disabled' : ''}}" bindtap="onSubmit">
     {{submitting ? "保存中…" : (batchLoading ? "加载中，暂不能保存" : (loadFailed ? "请先重新加载" : (isEdit ? "保存批次" : "添加批次")))}}
   </view>

@@ -6,7 +6,7 @@ import { loadPage, makePageContext } from './runtime.mjs';
 
 const task = (id, type, medicineId, action = 'edit_batch') => ({ id, type, medicineId, action, batchId: 'b', medicineName: medicineId || '', message: id, dueDate: null });
 const tasks = [task('expired', 'expired', 'm1'), task('low', 'low_stock', 'm1', 'restock'), task('check', 'needs_check', 'm2'), task('stocktake', 'stocktake_due', null, 'stocktake'), task('optional', 'leaflet_missing', 'm3', 'review_leaflet')];
-const medicine = id => ({id,name:id,specification:null,manufacturer:null,activeIngredients:[],purposeCategory:null,populationTags:[],purposeTags:[],batches:[],leaflet:{reviewStatus:'unverified',purposeSummary:null},stockStatus:{state:'unknown'},expiryState:{state:'unknown',label:'未知'},isArchived:false});
+const medicine = id => ({id,name:id,specification:null,manufacturer:null,activeIngredients:[],purposeCategory:null,populationTags:[],purposeTags:[],batches:[{id:'normal',quantity:1,unit:'box',expiryState:{state:'ok'},expiry:{precision:'day',value:'2030-12-01'}}],leaflet:{reviewStatus:'unverified',purposeSummary:null},stockStatus:{state:'unknown'},expiryState:{state:'unknown',label:'未知'},isArchived:false});
 const apiModule = api => ({ api, ApiError: class extends Error {}, readToken: () => 'synthetic-token' });
 const auth = { ensureLoggedIn: async () => {} };
 
@@ -15,7 +15,7 @@ test('home uses pending service: unique medicines, separate stocktake, optional 
   const { definition } = loadPage('pages/index/index.ts', { modules: {
     '../../services/api': apiModule({ getCurrentFamily: async () => ({family:{name:'A'}}), listMedicines: async () => ({medicines:[medicine('m1'), medicine('m2'), medicine('m3')]}), getPendingNotifications: async () => ({items:tasks}) }),
     '../../services/auth': auth,
-  }, wx: { navigateTo: o => calls.push(o.url) } });
+  }, wx: { switchTab: o => calls.push(o.url) } });
   const page = makePageContext(definition);
   await page.refresh();
   assert.equal(page.data.attentionMedicineCount, 2);
@@ -26,11 +26,12 @@ test('home uses pending service: unique medicines, separate stocktake, optional 
 test('pending page separates optional suggestions from actionable list and routes a task directly', async () => {
   const calls = [];
   const { definition } = loadPage('pages/pending/pending.ts', { modules: {
-    '../../services/api': apiModule({ getPendingNotifications: async () => ({items:tasks}) }), '../../services/auth': auth,
+    '../../services/api': apiModule({ listMedicines: async () => ({medicines:[]}), getCurrentStocktake: async () => ({stocktake:null}), getPendingNotifications: async () => ({items:tasks}) }), '../../services/auth': auth,
   }, wx: { navigateTo: o => calls.push(o.url) } });
   const page = makePageContext(definition);
   await page.refresh();
-  assert.equal(page.data.attentionItems.length, 4);
+  assert.equal(page.data.attentionItems.length, 3);
+  assert.equal(page.data.due, true);
   assert.equal(page.data.suggestionItems.length, 1);
   assert.equal(page.data.suggestionsExpanded, false);
   page.onHandle({currentTarget:{dataset:{id:'m1',batchId:'b',action:'edit_batch'}}});

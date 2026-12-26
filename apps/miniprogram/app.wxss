@@ -195,3 +195,12 @@ page {
 .inline-action { display: flex; align-items: center; justify-content: center; padding: 0 8px; color: var(--med-accent, #087f5b); font-size: 13px; flex: none; }
 .btn::after { border: 0; }
 .btn, .input, .textarea, .picker-box { overflow-wrap: anywhere; }
+
+/* 药箱与关注使用相同的数字层级和可点击区域。 */
+.risk-strip { display: flex; flex-wrap: wrap; margin: 0 0 10px; padding: 4px; border-radius: 14px; background: #fff; }
+.risk-cell { flex: 1 1 25%; min-width: 4.5em; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 10px; color: var(--med-secondary, #636366); font-size: 13px; line-height: 1.35; }
+.risk-figure { font-size: 21px; font-weight: 600; color: var(--med-label, #1c1c1e); font-variant-numeric: tabular-nums; }
+.risk-expired { color: var(--med-danger, #b42318); }
+.risk-expiry_due, .risk-low_stock { color: var(--med-warning, #8a5700); }
+.risk-selected { background: #e5f5ee; color: #075f45; text-decoration: underline; }
+.quantity-preview { padding: 12px; border-radius: 10px; text-align: center; font-weight: 600; font-size: 16px; background: var(--med-inset, #f2f2f7); color: var(--med-label, #1c1c1e); overflow-wrap: anywhere; }

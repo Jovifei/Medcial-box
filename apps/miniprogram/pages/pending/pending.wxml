@@ -1,23 +1,39 @@
 <view class="page">
-  <view class="home-header">
-    <view class="title">需关注</view>
-    <view class="subtitle">按库存和日期整理需要核对的事项。处理状态不会自动扣减库存。</view>
+  <block wx:if="{{lastUpdated}}">
+    <view class="attention-heading">需关注 {{medicineCount}} 种</view>
+  <view class="risk-strip">
+    <view wx:for="{{riskCounts}}" wx:key="kind" class="risk-cell {{selectedRisk === item.kind ? 'risk-selected' : ''}}"
+      data-kind="{{item.kind}}" bindtap="onRisk" aria-role="button" aria-label="{{item.label}} {{item.count}} 种{{selectedRisk === item.kind ? '，已选中' : ''}}">
+      <text class="risk-figure risk-{{item.kind}}">{{item.count}}</text><text>{{item.label}}</text>
+    </view>
   </view>
+    <view class="card stocktake-overview">
+      <view class="stocktake-header"><text>家庭盘点</text><text wx:if="{{due}}" class="pending-type">已到盘点时间</text></view>
+      <block wx:if="{{continuing}}">
+        <view class="stocktake-saved">已保存 {{saved}} / {{total}} 批</view>
+        <view wx:if="{{total > 0}}" class="progress-track" aria-hidden="true"><view class="progress-value" style="width: {{progress}}%"></view></view>
+      </block>
+      <view class="btn btn-primary" bindtap="onHandle" data-action="stocktake" aria-role="button">{{continuing ? '继续盘点' : '开始盘点'}}</view>
+    </view>
+  </block>
   <view class="card" wx:if="{{loading}}"><view class="hint">正在更新待处理事项…</view></view>
   <view class="card error-card" wx:if="{{errorMessage}}">
     <view class="section-title">暂时无法加载</view><view class="hint">{{errorMessage}}</view>
     <view class="btn btn-ghost" bindtap="onRetry">重试</view>
   </view>
   <view class="empty-card" wx:if="{{!loading && !errorMessage && attentionItems.length === 0}}">
-    <view class="empty-mark">✓</view><view class="section-title">暂时没有待处理事项</view>
+    <view class="empty-mark">✓</view><view class="section-title">{{selectedRisk ? '此分类暂无待处理事项' : '暂时没有待处理事项'}}</view>
     <view class="hint">库存或日期需要核对时会在这里显示。</view>
   </view>
-  <view wx:for="{{attentionItems}}" wx:key="id" class="card pending-card">
-    <view class="pending-type">{{item.type === 'expired' ? '已过期' : item.type === 'expiry_due' ? '临期' : item.type === 'low_stock' ? '库存不足' : item.type === 'stocktake_due' ? '需要盘点' : item.type === 'leaflet_missing' ? '待补资料' : '待核对'}}</view>
-    <view class="pending-name">{{item.medicineId ? item.medicineName : '药箱盘点'}}</view>
-    <view class="pending-label">{{item.message}}</view>
-    <view class="pending-date" wx:if="{{item.dueDate}}">需核对：{{item.dueDate}}</view>
-    <view class="btn btn-ghost" data-id="{{item.medicineId}}" data-batch-id="{{item.batchId}}" data-action="{{item.action}}" bindtap="onHandle">{{item.action === 'stocktake' ? '开始盘点' : item.action === 'restock' ? '查看补货清单' : item.action === 'review_leaflet' ? '查看药品资料' : item.action === 'edit_batch' ? '核对批次' : '查看药品'}}</view>
+  <view class="attention-list" wx:if="{{attentionItems.length > 0}}">
+    <view wx:for="{{attentionItems}}" wx:key="id" class="attention-row" data-id="{{item.medicineId}}" data-batch-id="{{item.batchId}}" data-action="{{item.action}}" bindtap="onHandle" aria-role="button">
+      <view class="attention-main">
+        <view class="pending-name">{{item.medicineName}}</view>
+        <view class="pending-label">{{item.message}}</view>
+        <view class="pending-date" wx:if="{{item.dueDate}}">{{item.dueDate}}</view>
+      </view>
+      <text class="pending-type">{{item.type === 'expired' ? '已过期' : item.type === 'expiry_due' ? '临期' : item.type === 'low_stock' ? '低库存' : '待核对'}} ›</text>
+    </view>
   </view>
   <view class="card" wx:if="{{suggestionItems.length > 0}}">
     <view class="section-title pending-collapse" bindtap="onToggleSuggestions" aria-role="button" aria-expanded="{{suggestionsExpanded}}">资料完善建议（{{suggestionItems.length}}） {{suggestionsExpanded ? '收起' : '展开'}}</view>
@@ -32,4 +48,3 @@
   </view>
   <view class="hint footnote" wx:if="{{lastUpdated}}">最后更新：{{lastUpdated}}</view>
 </view>
-<business-nav />
