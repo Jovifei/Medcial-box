@@ -40,7 +40,7 @@ export type ExportSection =
 
 const DISCLAIMER = "信息仅供家庭管理参考，以说明书和医嘱为准。";
 
-const UNIT_LABELS: Record<QuantityUnit, string> = {
+export const UNIT_LABELS: Record<QuantityUnit, string> = {
   tablet: "片",
   capsule: "粒",
   sachet: "袋",
@@ -52,7 +52,7 @@ const UNIT_LABELS: Record<QuantityUnit, string> = {
   other: "个单位",
 };
 
-const PRECISION_LABELS: Record<ExpiryPrecision, string> = {
+export const PRECISION_LABELS: Record<ExpiryPrecision, string> = {
   day: "到日",
   month: "仅到月",
   unknown: "日期未记录",
