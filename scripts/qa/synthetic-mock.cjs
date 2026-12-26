@@ -93,7 +93,7 @@ function createMock() {
       const first = db.medicines[0];
       return ok({ stocktake: { id: 'qa-stocktake', status: 'open', startedAt: time,
         items: first.batches.map((batch, index) => ({ batchId: batch.id, medicineId: first.id, medicineName: first.name,
-          quantity: batch.quantity, unit: batch.unit, version: batch.version, expiry: batch.expiry, openedState: batch.openedState,
+          quantity: batch.quantity, unit: batch.unit, storageLocation: batch.storageLocation, version: batch.version, expiry: batch.expiry, openedState: batch.openedState,
           openedAt: null, managementExpiryDate: batch.expiry.value, result: index === 0 ? 'saved' : 'pending' })) } });
     }
     if (path === '/api/v1/medicines') {

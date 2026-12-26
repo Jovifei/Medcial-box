@@ -201,6 +201,8 @@ const reviewedSourceTrees = new Set([
   'e8a14402975454e733e779cd6fe670f3a4458f76',
   // 药箱分位置查找、逐批核对与关注盘点。相对 e8a14402 未增加 wx、文件系统、路由和组件能力。
   '1b564220542374c4e5e858dd237be55832d55670',
+  // 盘点恢复、已保存批次只读及位置提示。已核对 50 个模块，无新增 wx、文件、页面或组件能力。
+  'c7ef789ee68f3685b7921f2f370d08cc780139fb',
 ]);
 const reviewedComponents = new Map([
   ['business-nav', 'components/business-nav/business-nav'],

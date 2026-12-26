@@ -422,6 +422,9 @@ test('isolated dual UI: find both locations, compare a quantity change, save to 
   const stocktake = page('stocktake');
   await stocktake.refresh();
   assert.equal(stocktake.data.items.length, 2);
+  assert.equal(stocktake.data.items[0].storageLocation, '卧室抽屉');
+  stocktake.onOutcomeChange({ ...event({index: '0'}), detail: {value: '3'} });
+  assert.equal(stocktake.data.items[0].result, 'saved');
   assertNoOriginals(h);
 });
 

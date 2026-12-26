@@ -67,6 +67,7 @@ interface StocktakeItemRow {
   batch_id: string;
   medicine_id: string;
   medicine_name: string;
+  storage_location: string | null;
   /** numeric(14,3)：pg 返回字符串，读取时经 decimalOrNull 转换。 */
   quantity: number | string | null;
   unit: QuantityUnit;
@@ -85,7 +86,8 @@ async function loadStocktakeItems(
   sessionId: string,
 ): Promise<StocktakeItemRow[]> {
   const result = await database.query<StocktakeItemRow>(
-    `SELECT si.batch_id, si.medicine_id, m.name AS medicine_name, si.expected_quantity AS quantity,
+    `SELECT si.batch_id, si.medicine_id, m.name AS medicine_name, b.storage_location,
+            CASE WHEN si.result = 'saved' THEN si.observed_quantity ELSE si.expected_quantity END AS quantity,
             b.unit, b.expiry_value, b.expiry_precision, b.opened_state, b.opened_at, b.after_opening_limit,
             si.expected_version, si.result
      FROM stocktake_items si
@@ -125,6 +127,7 @@ function stocktakeItemSummary(row: StocktakeItemRow) {
     batchId: row.batch_id,
     medicineId: row.medicine_id,
     medicineName: row.medicine_name,
+    storageLocation: row.storage_location,
     quantity: decimalOrNull(row.quantity),
     unit: row.unit,
     expiry: { value: row.expiry_value, precision: row.expiry_precision },
@@ -281,11 +284,18 @@ export async function registerInventoryRoutes(app: FastifyInstance, database: Da
         }
         const outcomes: StocktakeItemResult[] = [];
         for (const item of parsed.value.items) {
-          const snapshot = await tx.query<{ medicine_id: string }>(
-            "SELECT medicine_id FROM stocktake_items WHERE session_id = $1 AND family_id = $2 AND batch_id = $3",
+          const snapshot = await tx.query<{ medicine_id: string; result: string }>(
+            "SELECT medicine_id, result FROM stocktake_items WHERE session_id = $1 AND family_id = $2 AND batch_id = $3",
             [session.id, ctx.familyId, item.batchId],
           );
-          const medicineId = snapshot.rows[0]?.medicine_id;
+          // The session row is locked. A second writer must not replace a saved result, even
+          // when the first writer confirmed unchanged quantity and kept the batch version.
+          const line = snapshot.rows[0];
+          if (line?.result === "saved") {
+            outcomes.push({ batchId: item.batchId, outcome: "conflict" });
+            continue;
+          }
+          const medicineId = line?.medicine_id;
           if (medicineId === undefined) {
             outcomes.push({ batchId: item.batchId, outcome: "not_found" });
             continue;

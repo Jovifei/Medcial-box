@@ -61,3 +61,26 @@ test("deferring stocktake preserves known and unknown quantities without sending
   assert.equal(sent.length, 2);
   for (const item of sent) { assert.equal(item.outcome, "deferred"); assert.equal(item.quantity, undefined); }
 });
+
+test("saved stocktake rows stay read-only and completing does not send an empty update", async () => {
+  let writes = 0, completed = 0;
+  const { definition } = loadPage("pages/stocktake/stocktake.ts", { modules: {
+    "../../services/auth": { ensureLoggedIn: async () => {} },
+    "../../services/api": { ApiError: class extends Error {}, api: {
+      submitStocktakeItems: async () => { writes++; return { results: [] }; },
+      completeStocktake: async () => { completed++; return { completed: true }; },
+      getCurrentStocktake: async () => ({ stocktake: null }),
+    } },
+  } });
+  const ctx = makePageContext(definition);
+  ctx.applySession({ id: "s", items: [{ batchId: "b", medicineId: "m", medicineName: "合成",
+    storageLocation: "卧室", quantity: 6, version: 2, unit: "box", result: "saved" }] });
+  const ev = { currentTarget: { dataset: { index: "0" } }, detail: { value: "3" } };
+  ctx.onOutcomeChange(ev);
+  ctx.onQuantityInput(ev);
+  assert.equal(ctx.data.items[0].result, "saved");
+  assert.equal(ctx.data.items[0].storageLocation, "卧室");
+  await ctx.onSubmit();
+  assert.equal(writes, 0);
+  assert.equal(completed, 1);
+});
