@@ -50,7 +50,7 @@ Map<String, Object?> _medicineJson(
   ],
 };
 
-ApiClient _cabinetApi() => ApiClient(
+ApiClient _cabinetApi({String Function()? stockName}) => ApiClient(
   baseUrl: 'https://synthetic.invalid',
   tokenProvider: () async => 'synthetic-token',
   client: MockClient((request) async {
@@ -68,7 +68,12 @@ ApiClient _cabinetApi() => ApiClient(
       case '/api/v1/medicines':
         return _json({
           'medicines': [
-            _medicineJson('normal', '合成常备药品', 'normal', knownDate: true),
+            _medicineJson(
+              'normal',
+              stockName?.call() ?? '合成常备药品',
+              'normal',
+              knownDate: true,
+            ),
             _medicineJson('low', '合成库存不足药品', 'low', knownDate: true),
             _medicineJson('unknown', '合成很长药品名称用于验证大字号完整阅读', 'normal'),
           ],
@@ -112,6 +117,62 @@ Future<void> _mountCabinet(
 }
 
 void main() {
+  testWidgets('回到前台只刷新可见药箱，保留搜索并等待上层编辑结束', (tester) async {
+    var reads = 0;
+    final api = _cabinetApi(stockName: () => '常备药品 ${++reads}');
+    addTearDown(api.close);
+    await _mountCabinet(tester, api);
+    final search = find.byType(CupertinoSearchTextField);
+    await tester.enterText(search, '常备');
+    await tester.pumpAndSettle();
+    expect(find.text('常备药品 1'), findsOneWidget);
+
+    Future<void> resume({bool fromBackground = true}) async {
+      for (final state in [
+        AppLifecycleState.inactive,
+        if (fromBackground) ...[
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+        ],
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+    }
+
+    await resume(fromBackground: false);
+    expect(reads, 1);
+    await resume();
+    expect(reads, 2);
+    expect(find.text('常备药品 2'), findsOneWidget);
+    expect(
+      tester.widget<CupertinoSearchTextField>(search).controller!.text,
+      '常备',
+    );
+
+    final editor = showDialog<void>(
+      context: tester.element(search),
+      builder: (_) => const AlertDialog(content: TextField()),
+    );
+    await tester.pumpAndSettle();
+    final field = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(field, '未保存的数量');
+    await resume();
+    expect(reads, 2);
+    expect(find.text('未保存的数量'), findsOneWidget);
+    Navigator.pop(tester.element(field));
+    await editor;
+    await tester.pumpAndSettle();
+    expect(reads, 3);
+    expect(find.text('常备药品 3'), findsOneWidget);
+  });
+
   testWidgets('搜索清除按钮 ≥44x44、图标位置与原状一致且仍清除搜索', (tester) async {
     final api = _cabinetApi();
     addTearDown(api.close);

@@ -109,6 +109,7 @@ class _ProductionShellState extends State<ProductionShell>
             workflow: widget.services.workflow!,
             imageLoader: widget.services.privateMedicineImages,
             refreshVersion: cabinetRefreshVersion,
+            active: selectedIndex == 0,
             onAttention: () => setState(() => selectedIndex = 1),
             onManageFamily: () => setState(() {
               selectedIndex = 2;
@@ -172,6 +173,7 @@ class CabinetHomePage extends StatefulWidget {
     this.onAttention,
     this.onManageFamily,
     this.refreshVersion = 0,
+    this.active = true,
   });
   final ApiMedicineRepository repository;
   final ApiFamilyRepository familyRepository;
@@ -180,6 +182,7 @@ class CabinetHomePage extends StatefulWidget {
   final VoidCallback? onAttention;
   final VoidCallback? onManageFamily;
   final int refreshVersion;
+  final bool active;
 
   @override
   State<CabinetHomePage> createState() => _CabinetHomePageState();
@@ -198,6 +201,8 @@ enum MedicineFilter {
 class _CabinetHomePageState extends State<CabinetHomePage> {
   late PrivateMedicineImageLoader imageLoader;
   int _loadSequence = 0;
+  late final AppLifecycleListener _lifecycle;
+  bool _refreshOnReturn = false;
   List<Map<String, dynamic>>? attention;
   bool attentionUnavailable = false;
   final searchController = TextEditingController();
@@ -273,9 +278,31 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(
+      onRestart: () {
+        _refreshOnReturn = true;
+        _refreshIfVisible();
+      },
+    );
     imageLoader =
         widget.imageLoader ?? PrivateMedicineImageLoader(widget.workflow.api);
     initialLoad = _load();
+  }
+
+  // 详情或编辑弹层仍在前面时，等路由重新可见再读，避免覆盖草稿。
+  void _refreshIfVisible() {
+    if (!_refreshOnReturn ||
+        !widget.active ||
+        ModalRoute.isCurrentOf(context) == false) {
+      return;
+    }
+    initialLoad = _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _refreshIfVisible();
   }
 
   @override
@@ -297,11 +324,14 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
       initialLoad = _load();
     } else if (oldWidget.refreshVersion != widget.refreshVersion) {
       initialLoad = _load();
+    } else if (!oldWidget.active && widget.active) {
+      _refreshIfVisible();
     }
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _loadSequence++;
     searchController.dispose();
     if (widget.imageLoader == null) imageLoader.dispose();
@@ -309,6 +339,7 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
   }
 
   Future<void> _load() async {
+    _refreshOnReturn = false;
     final sequence = ++_loadSequence;
     if (mounted) {
       setState(() {
