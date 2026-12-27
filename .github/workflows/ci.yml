@@ -114,8 +114,14 @@ jobs:
       - run: flutter test
       - run: flutter build apk --debug
       # Technical optimizer gate only. Source control intentionally has no distribution signing key.
+      - name: Check that an ARM64 build excludes plugin-only architectures
+        run: |
+          flutter build apk --release --target-platform android-arm64
+          python3 ../../scripts/check-android-apk.py build/app/outputs/flutter-apk/app-release.apk arm64-v8a
       - name: Build optimized unsigned release APK
-        run: flutter build apk --release
+        run: |
+          flutter build apk --release
+          python3 ../../scripts/check-android-apk.py build/app/outputs/flutter-apk/app-release.apk armeabi-v7a arm64-v8a x86_64
 
   candidate-delivery:
     # Offline source artifact only: no deployment credentials, API traffic or platform upload.

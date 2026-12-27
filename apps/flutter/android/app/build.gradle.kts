@@ -34,6 +34,23 @@ android {
     }
 
     defaultConfig {
+        // Flutter's default filter also keeps plugin-only ABIs on targeted builds.
+        // Android may then pick a directory without libflutter.so or libapp.so.
+        val platforms = providers.gradleProperty("target-platform").orNull
+        val splitApks = providers.gradleProperty("split-per-abi").orNull.toBoolean()
+        val filteringDisabled = providers.gradleProperty("disable-abi-filtering").orNull.toBoolean()
+        if (platforms != null && !splitApks && !filteringDisabled) {
+            ndk.abiFilters.clear()
+            ndk.abiFilters.addAll(platforms.split(",").map { platform ->
+                when (platform) {
+                    "android-arm" -> "armeabi-v7a"
+                    "android-arm64" -> "arm64-v8a"
+                    "android-x64" -> "x86_64"
+                    else -> error("Unsupported Flutter target: $platform")
+                }
+            })
+        }
+
         // Stable ID used by existing JF小药箱 installs; changing it requires an explicit migration/signing plan.
         applicationId = "com.joviluma.home_medicine_flutter"
         manifestPlaceholders["medboxAppLabel"] = if (isolatedTrial) "JF小药箱 测试" else "JF小药箱"
