@@ -122,6 +122,14 @@ void main() {
 
     final clear = find.byKey(const Key('cabinet-search-clear'));
     expect(clear, findsOneWidget);
+    for (final label in ['清除搜索', '清除全部筛选']) {
+      final button = find.bySemanticsLabel(label);
+      expect(button, findsOneWidget);
+      expect(
+        tester.getSemantics(button),
+        isSemantics(label: label, isButton: true, hasTapAction: true),
+      );
+    }
     expect(tester.getSize(clear).width, greaterThanOrEqualTo(44));
     expect(tester.getSize(clear).height, greaterThanOrEqualTo(44));
 

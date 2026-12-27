@@ -681,6 +681,7 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
                                       padding: const EdgeInsets.only(right: 5),
                                       child: Icon(
                                         CupertinoIcons.xmark_circle_fill,
+                                        semanticLabel: '清除搜索',
                                         size: iconSize,
                                         color: CupertinoColors.secondaryLabel
                                             .resolveFrom(context),
@@ -729,12 +730,19 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
                                   ),
                                 ),
                               ),
-                              CupertinoButton(
-                                key: const Key('cabinet-clear-filters'),
-                                minimumSize: const Size(48, 48),
-                                padding: const EdgeInsets.only(left: 12),
-                                onPressed: _clearSearchAndFilters,
-                                child: const Text('清除', style: AppType.body),
+                              Semantics(
+                                container: true,
+                                child: CupertinoButton(
+                                  key: const Key('cabinet-clear-filters'),
+                                  minimumSize: const Size(48, 48),
+                                  padding: const EdgeInsets.only(left: 12),
+                                  onPressed: _clearSearchAndFilters,
+                                  child: const Text(
+                                    '清除',
+                                    semanticsLabel: '清除全部筛选',
+                                    style: AppType.body,
+                                  ),
+                                ),
                               ),
                             ],
                           ),
