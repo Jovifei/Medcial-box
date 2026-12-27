@@ -11,7 +11,7 @@
         android:label="${medboxAppLabel}"
         android:usesCleartextTraffic="${medboxAllowCleartext}"
         android:name="${applicationName}"
-        android:icon="@drawable/jf_logo">
+        android:icon="@mipmap/medbox_launcher">
         <activity
             android:name=".MainActivity"
             android:exported="true"
