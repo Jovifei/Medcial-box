@@ -115,6 +115,36 @@ Future<void> _mount(
 }
 
 void main() {
+  testWidgets('系统明暗切换时同步更新药箱底栏和状态栏，不重建导航', (tester) async {
+    final platform = tester.platformDispatcher;
+    addTearDown(platform.clearPlatformBrightnessTestValue);
+    platform.platformBrightnessTestValue = Brightness.light;
+    await _mount(tester, '/home');
+    final shell = tester.state(find.byType(ProductionShell));
+
+    for (final brightness in [Brightness.dark, Brightness.light]) {
+      platform.platformBrightnessTestValue = brightness;
+      await tester.pumpAndSettle();
+      final tab = tester.widget<CupertinoTabBar>(find.byType(CupertinoTabBar));
+      expect(
+        ThemeData.estimateBrightnessForColor(tab.backgroundColor!),
+        brightness,
+      );
+      final bar = tester.widget<AppBar>(
+        find.descendant(
+          of: find.byType(CabinetHomePage),
+          matching: find.byType(AppBar),
+        ),
+      );
+      expect(
+        bar.systemOverlayStyle?.statusBarIconBrightness,
+        brightness == Brightness.dark ? Brightness.light : Brightness.dark,
+      );
+      expect(tester.state(find.byType(ProductionShell)), same(shell));
+      expect(tab.currentIndex, 0);
+    }
+  });
+
   testWidgets('home exposes only the three primary destinations', (
     tester,
   ) async {

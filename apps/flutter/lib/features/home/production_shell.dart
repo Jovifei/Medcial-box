@@ -129,8 +129,7 @@ class _ProductionShellState extends State<ProductionShell>
       bottomNavigationBar: CupertinoTabBar(
         // iOS 底部栏：半透明真模糊（栏内建 BackdropFilter）+ 线性图标 + 触感反馈。
         backgroundColor:
-            View.of(context).platformDispatcher.platformBrightness ==
-                Brightness.dark
+            MediaQuery.platformBrightnessOf(context) == Brightness.dark
             ? const Color(0xC8161616)
             : const Color(0xD9FFFFFF),
         currentIndex: selectedIndex,
@@ -564,14 +563,15 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark =
-        View.of(context).platformDispatcher.platformBrightness ==
-        Brightness.dark;
+    final isDark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
+        systemOverlayStyle:
+            (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+                .copyWith(statusBarColor: Colors.transparent),
         elevation: 0,
         scrolledUnderElevation: 0,
         titleSpacing: 8,
