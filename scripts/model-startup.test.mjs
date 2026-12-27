@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readFileSync, unlinkSync, rmdirSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -123,7 +124,7 @@ catch { if ($_.Exception.Message -ne 'TASK_NAME_CONFLICT') { throw }; 'REJECTED'
 });
 
 test('actual existing foreign bytes and foreign files are refused without overwrite', { skip: !windows }, () => {
-  const base = resolve('E:/Claude_allow/Download');
+  const base = resolve(tmpdir());
   const fixture = mkdtempSync(join(base, 'medbox-startup-test-'));
   assert.ok(resolve(fixture).startsWith(base + '\\'));
   const source = join(fixture, 'private-model-channel.mjs');
@@ -161,7 +162,7 @@ test('installer keeps exclusive writes and does not start or stop processes', ()
 });
 
 test('new runtime ACL isolates current user and SYSTEM without changing its parent; unowned state is refused', { skip: !windows }, () => {
-  const base = resolve('E:/Claude_allow/Download');
+  const base = resolve(tmpdir());
   const fixture = mkdtempSync(join(base, 'medbox-startup-acl-test-'));
   assert.ok(resolve(fixture).startsWith(base + '\\'));
   try {
