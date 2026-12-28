@@ -207,6 +207,8 @@ const reviewedSourceTrees = new Set([
   '6480f74bf8a84d96ed8bf71adb93ddc8b3c1fddc',
   // MEDBOX-20261228-06：首页位置、录入布局和批次数量键盘避让。新增事件仅用于弹层高度。
   'c0a39c41f351a9d95c1359d85725236468f2bcce',
+  // MEDBOX-20261228-07：关注页筛选数量与本地时间显示，不增加接口或事件。
+  'eedba50333592f181564731910afa4986a0f38fe',
 ]);
 const reviewedComponents = new Map([
   ['business-nav', 'components/business-nav/business-nav'],

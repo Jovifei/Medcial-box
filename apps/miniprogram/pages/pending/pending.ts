@@ -11,13 +11,20 @@ function emptyAttention() {
   return {
     items: [] as PendingNotificationSummary[], attentionItems: [] as PendingNotificationSummary[],
     suggestionItems: [] as PendingNotificationSummary[], suggestionsExpanded: false, lastUpdated: "",
-    selectedRisk: "" as Risk | "", riskCounts: riskCounts([]), medicineCount: 0, due: false,
+    selectedRisk: "" as Risk | "", selectedCount: 0, riskCounts: riskCounts([]), medicineCount: 0, due: false,
     continuing: false, total: 0, saved: 0, progress: 0,
   };
 }
 
-function filteredItems(items: PendingNotificationSummary[], kind: Risk | "") {
-  return items.filter(item => item.type !== "leaflet_missing" && item.type !== "stocktake_due" && (!kind || item.type === kind));
+function selection(items: PendingNotificationSummary[], selectedRisk: Risk | "", counts: ReturnType<typeof riskCounts>) {
+  const attentionItems = items.filter(item => item.type !== "leaflet_missing" && item.type !== "stocktake_due" &&
+    (!selectedRisk || item.type === selectedRisk));
+  return { selectedRisk, attentionItems, selectedCount: counts.find(row => row.kind === selectedRisk)?.count ?? 0 };
+}
+
+function localTimestamp(now: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
 }
 
 Page({
@@ -70,13 +77,13 @@ Page({
       const open = session.stocktake?.status === "open" ? session.stocktake : null;
       const total = open?.items.length ?? 0;
       const saved = open?.items.filter(item => item.result === "saved").length ?? 0;
-      this.setData({ items, medicineCount: groups.size,
-        riskCounts: riskCounts([...groups].map(([id, risks]) => ({ id, risks }))),
-        attentionItems: filteredItems(items, this.data.selectedRisk),
+      const counts = riskCounts([...groups].map(([id, risks]) => ({ id, risks })));
+      this.setData({ items, medicineCount: groups.size, riskCounts: counts,
+        ...selection(items, this.data.selectedRisk, counts),
         suggestionItems: items.filter(item => item.type === "leaflet_missing"),
         due: items.some(item => item.type === "stocktake_due"), continuing: open !== null, total, saved,
         progress: total ? Math.floor(saved * 100 / total) : 0,
-        lastUpdated: new Date().toLocaleString() });
+        lastUpdated: localTimestamp(new Date()) });
     } catch (error) {
       if (!acceptFailure(error)) return;
       if (error instanceof ApiError && (error.statusCode === 401 || error.code === "UNAUTHENTICATED")) {
@@ -98,7 +105,7 @@ Page({
   onRisk(event: { currentTarget: { dataset: { kind: Risk } } }): void {
     const { kind } = event.currentTarget.dataset;
     const selectedRisk = this.data.selectedRisk === kind ? "" : kind;
-    this.setData({ selectedRisk, attentionItems: filteredItems(this.data.items, selectedRisk) });
+    this.setData(selection(this.data.items, selectedRisk, this.data.riskCounts));
   },
 
   onHandle(event: { currentTarget: { dataset: { id?: string; batchId?: string; action?: string } } }): void {

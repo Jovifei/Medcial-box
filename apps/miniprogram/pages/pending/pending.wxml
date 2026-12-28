@@ -1,6 +1,6 @@
 <view class="page">
   <block wx:if="{{lastUpdated}}">
-    <view class="attention-heading">需关注 {{medicineCount}} 种</view>
+    <view class="attention-heading">需关注 {{selectedRisk ? selectedCount + ' / ' : ''}}{{medicineCount}} 种</view>
   <view class="risk-strip">
     <view wx:for="{{riskCounts}}" wx:key="kind" class="risk-cell {{selectedRisk === item.kind ? 'risk-selected' : ''}}"
       data-kind="{{item.kind}}" bindtap="onRisk" aria-role="button" aria-label="{{item.label}} {{item.count}} 种{{selectedRisk === item.kind ? '，已选中' : ''}}">

@@ -223,3 +223,24 @@ test("multi-place total includes the unlabelled stock and identifies its earlier
   assert.equal(row.expiryPlace, "位置未填");
   assert.equal(row.displayQuantity, "共 7盒");
 });
+
+test("attention filter counts distinct medicines, survives refresh and uses a numeric local timestamp", async () => {
+  const other = { ...medicine, id: "other", stockStatus: { state: "ok" }, batches: [batch("b", "柜", null, "ok")] };
+  let reminders = [1, 2].map(n => ({ id: "r" + n, medicineId: "multi", batchId: "b" + n, type: "expired" }));
+  const page = mount("pending", {
+    listMedicines: async () => ({ medicines: [medicine, other] }),
+    getPendingNotifications: async () => ({ items: reminders }),
+  });
+  await page.refresh();
+  assert.equal(page.data.medicineCount, 2);
+  page.onRisk(event({ kind: "expired" }));
+  assert.equal(page.data.attentionItems.length, 2);
+  assert.equal(page.data.selectedCount, 1);
+  reminders = [...reminders, { id: "r3", medicineId: "other", type: "expired" }];
+  await page.refresh();
+  assert.equal(page.data.selectedCount, 2);
+  assert.match(page.data.lastUpdated, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+  page.onRisk(event({ kind: "expired" }));
+  assert.equal(page.data.selectedRisk, "");
+  assert.equal(page.data.medicineCount, 2);
+});
