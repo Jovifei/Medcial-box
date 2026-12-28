@@ -127,6 +127,7 @@ class _ProductionShellState extends State<ProductionShell>
         ],
       ),
       bottomNavigationBar: CupertinoTabBar(
+        inactiveColor: AppSemanticColors.cabinetSecondary.resolveFrom(context),
         // iOS 底部栏：半透明真模糊（栏内建 BackdropFilter）+ 线性图标 + 触感反馈。
         backgroundColor:
             MediaQuery.platformBrightnessOf(context) == Brightness.dark
@@ -580,7 +581,6 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
   Widget build(BuildContext context) {
     final isDark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final largeText = MediaQuery.textScalerOf(context).scale(15) > 21;
     final addMedicine = FloatingActionButton.extended(
       heroTag: 'cabinet-add-medicine',
       onPressed: _openEntry,
@@ -644,22 +644,14 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
           ),
         ],
       ),
-      floatingActionButton: largeText
-          ? null
-          : Padding(
-              padding: EdgeInsets.only(bottom: bottomInset),
-              child: addMedicine,
-            ),
-      bottomNavigationBar: largeText
-          ? Padding(
-              padding: EdgeInsets.fromLTRB(16, 8, 16, bottomInset + 8),
-              child: Align(
-                heightFactor: 1,
-                alignment: Alignment.centerRight,
-                child: addMedicine,
-              ),
-            )
-          : null,
+      bottomNavigationBar: Padding(
+        padding: EdgeInsets.fromLTRB(16, 8, 16, bottomInset + 8),
+        child: Align(
+          heightFactor: 1,
+          alignment: Alignment.centerRight,
+          child: addMedicine,
+        ),
+      ),
       body: AnimatedBuilder(
         animation: widget.repository,
         builder: (context, _) {
@@ -670,12 +662,7 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: EdgeInsets.fromLTRB(
-                16,
-                4,
-                16,
-                largeText ? 16 : bottomInset + 100,
-              ),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
               children: [
                 if (widget.repository.isOffline)
                   _ConnectionBanner(
@@ -720,6 +707,10 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
                             onChanged: (value) =>
                                 setState(() => keyword = value.trim()),
                             placeholder: '搜索药名、成分或存放位置',
+                            placeholderStyle: AppType.body.copyWith(
+                              color: AppSemanticColors.cabinetSecondary
+                                  .resolveFrom(context),
+                            ),
                             style: AppType.body,
                             padding: EdgeInsets.fromLTRB(
                               8,
@@ -1155,7 +1146,14 @@ class _MedicineSection extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: 8),
           child: Row(
             children: [
-              Expanded(child: Text(title!, style: AppType.headline)),
+              Expanded(
+                child: Text(
+                  title!,
+                  style: AppType.headline.copyWith(
+                    color: CupertinoColors.label.resolveFrom(context),
+                  ),
+                ),
+              ),
               Text(
                 '${medicines.length} 项',
                 style: AppType.subhead.copyWith(

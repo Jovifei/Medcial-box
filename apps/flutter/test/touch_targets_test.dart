@@ -122,6 +122,17 @@ Future<void> _mountCabinet(
 }
 
 void main() {
+  testWidgets('常规字号的录入按钮独占底栏，不拦截库存行的点击', (tester) async {
+    final api = _cabinetApi();
+    addTearDown(api.close);
+    await _mountCabinet(tester, api, width: 384);
+
+    final list = tester.getRect(find.byType(ListView).first);
+    final entry = tester.getRect(find.byType(FloatingActionButton));
+    expect(list.bottom, lessThanOrEqualTo(entry.top));
+    expect(find.text('录入').hitTestable(), findsOneWidget);
+  });
+
   testWidgets('位置、过期筛选和展开行按同一批次显示，待核对归入需要关注', (tester) async {
     final api = _cabinetApi(
       medicines: [

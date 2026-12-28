@@ -48,6 +48,51 @@ Future<void> tap(WidgetTester tester,String text) async {
   await tester.pumpAndSettle();
 }
 void main() {
+  testWidgets('一加常规字号键盘弹出后数量、核对和保存可见，点击才写入', (tester) async {
+    tester.view.physicalSize = const Size(384, 816);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final requests = await open(tester);
+    await tap(tester, '修改库存批次');
+    final quantity = field('数量（必填）');
+    await tester.enterText(quantity, '3');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 330);
+    tester.view.padding = const FakeViewPadding(top: 37);
+    await tester.pumpAndSettle();
+    for (final item in [quantity, find.text('原值 2支 → 新值 3支'), find.text('保存修改')]) {
+      final rect = tester.getRect(item);
+      expect(rect.top, greaterThanOrEqualTo(37));
+      expect(rect.bottom, lessThanOrEqualTo(486));
+      expect(item.hitTestable(), findsOneWidget);
+    }
+    expect(requests.where((r) => r.method != 'GET'), isEmpty);
+    await tester.tap(find.text('保存修改'));
+    await tester.pumpAndSettle();
+    expect(requests.where((r) => r.method == 'PUT'), hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('窄屏放大字号时批次字段分行，键盘打开可滚到保存', (tester) async {
+    tester.view.physicalSize = const Size(320, 720);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final requests = await open(tester);
+    await tap(tester, '修改库存批次');
+    await tester.enterText(field('数量（必填）'), '3');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 310);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getBottomLeft(field('批号（选填）')).dy,
+      lessThan(tester.getTopLeft(field('存放位置（选填）')).dy),
+    );
+    expect(requests.where((r) => r.method != 'GET'), isEmpty);
+    await tap(tester, '保存修改');
+    expect(requests.where((r) => r.method == 'PUT'), hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('冲突重读同批次，草稿待确认且保留家人修改的位置', (tester) async {
     final requests = await open(tester, conflict:true);
     await tap(tester,'修改库存批次');

@@ -1204,28 +1204,46 @@ class _BatchDraftFormState extends State<_BatchDraftForm> {
     super.dispose();
   }
 
+  // 常规宽度并排显示，给软键盘上方的核对与保存留空间。
+  Widget _pair(Widget first, Widget second) => LayoutBuilder(
+    builder: (context, constraints) {
+      if (constraints.maxWidth < 328 ||
+          MediaQuery.textScalerOf(context).scale(16) > 18) {
+        return Column(children: [first, const SizedBox(height: 10), second]);
+      }
+      return Row(
+        children: [
+          Expanded(child: first),
+          const SizedBox(width: 12),
+          Expanded(child: second),
+        ],
+      );
+    },
+  );
+
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      TextField(
-        controller: quantity,
-        key: const Key('batch-quantity'),
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        decoration: const InputDecoration(labelText: '数量（必填）'),
-      ),
-      const SizedBox(height: 10),
-      DropdownButtonFormField<String>(
-        initialValue: unit,
-        decoration: const InputDecoration(labelText: '单位'),
-        items: kQuantityUnitValues
-            .map(
-              (value) => DropdownMenuItem<String>(
-                value: value,
-                child: Text(unitLabel(value)),
-              ),
-            )
-            .toList(growable: false),
-        onChanged: (value) => setState(() => unit = value ?? 'box'),
+      _pair(
+        TextField(
+          controller: quantity,
+          key: const Key('batch-quantity'),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(labelText: '数量（必填）'),
+        ),
+        DropdownButtonFormField<String>(
+          initialValue: unit,
+          decoration: const InputDecoration(labelText: '单位'),
+          items: kQuantityUnitValues
+              .map(
+                (value) => DropdownMenuItem<String>(
+                  value: value,
+                  child: Text(unitLabel(value)),
+                ),
+              )
+              .toList(growable: false),
+          onChanged: (value) => setState(() => unit = value ?? 'box'),
+        ),
       ),
       const SizedBox(height: 10),
       MedicineDateField(
@@ -1251,14 +1269,15 @@ class _BatchDraftFormState extends State<_BatchDraftForm> {
         }),
       ),
       const SizedBox(height: 10),
-      TextField(
-        controller: lot,
-        decoration: const InputDecoration(labelText: '批号（选填）'),
-      ),
-      const SizedBox(height: 10),
-      TextField(
-        controller: location,
-        decoration: const InputDecoration(labelText: '存放位置（选填）'),
+      _pair(
+        TextField(
+          controller: lot,
+          decoration: const InputDecoration(labelText: '批号（选填）'),
+        ),
+        TextField(
+          controller: location,
+          decoration: const InputDecoration(labelText: '存放位置（选填）'),
+        ),
       ),
       const SizedBox(height: 14),
       if (widget.batch case final original?)
