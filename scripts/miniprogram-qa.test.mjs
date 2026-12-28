@@ -418,7 +418,17 @@ test('isolated dual UI: find both locations, compare a quantity change, save to 
   assert.equal(pending.data.saved, 1);
   assert.equal(pending.data.total, 2);
   assert.equal(pending.data.medicineCount, 1);
-  assert.deepEqual(Array.from(pending.data.riskCounts, row => row.count), Array.from(home.data.riskCounts, row => row.count));
+  const counts = page => Array.from(page.data.riskCounts, row => row.count);
+  // 搜索只统计命中位置。关注页始终统计整个家庭，清除搜索后再对照。
+  assert.deepEqual(counts(home), [1, 0, 0, 0]);
+  assert.deepEqual(counts(pending), [1, 0, 0, 1]);
+  home.onSearchInput({detail: {value: '客厅'}});
+  assert.deepEqual(counts(home), [0, 0, 0, 1]);
+  assert.equal(home.data.items[0].displayQuantity, '此处 数量未知');
+  assert.equal(home.data.items[0].expiryDate, '');
+  assert.match(home.data.items[0].otherExpiry, /卧室抽屉.*过期/);
+  home.onClearSearch();
+  assert.deepEqual(counts(home), counts(pending));
   const stocktake = page('stocktake');
   await stocktake.refresh();
   assert.equal(stocktake.data.items.length, 2);
