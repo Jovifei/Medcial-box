@@ -477,7 +477,7 @@
 .batch-line { font-size: 13px; overflow-wrap: anywhere; }
 .batch-actions, .photo-actions, .more-actions-row, .quick-row, .split-actions { flex-wrap: wrap; }
 .split-actions .btn, .detail-actions .btn { min-height: 48px; height: auto; line-height: 1.4; }
-.quantity-sheet { box-sizing: border-box; max-height: 85vh; overflow-y: auto; border-radius: 16px 16px 0 0; }
+.quantity-sheet { box-sizing: border-box; max-height: min(85vh, 100%); overflow-y: auto; border-radius: 16px 16px 0 0; }
 .leaflet-photo-row { flex-wrap: wrap; }
 .photo-meta { flex: 1 1 140px; }
 .detail-footer { position: fixed; left: 0; right: 0; bottom: 0; z-index: 90; background: #fff; border-top: 1px solid var(--med-line, #dcdce1); }

@@ -237,12 +237,14 @@
   <view class="detail-actions-spacer"></view>
 </view>
 
-<view class="quantity-mask" wx:if="{{quantityPanelId}}" bindtap="onTapQuantityMask">
+<view class="quantity-mask" style="bottom: {{quantityKeyboardHeight}}px" wx:if="{{quantityPanelId}}" bindtap="onTapQuantityMask">
   <view class="quantity-sheet" catchtap="noop" aria-role="dialog" aria-label="修改这份库存的余量">
     <view class="section-title">修改这份库存的余量</view>
     <view>{{name}}</view>
     <view class="hint">{{quantityContext}}</view>
-    <input class="input" type="digit" value="{{quantityPanelInput}}" bindinput="onQuantityPanelInput" placeholder="留空表示未知，0表示已用完" />
+    <input class="input" type="digit" value="{{quantityPanelInput}}" bindinput="onQuantityPanelInput"
+      adjust-position="{{false}}" hold-keyboard="{{true}}" bindfocus="onQuantityKeyboard"
+      bindkeyboardheightchange="onQuantityKeyboard" bindblur="onQuantityKeyboard" placeholder="留空表示未知，0表示已用完" />
     <view class="quantity-preview">{{quantityReentry ? "单位已变更，请重新输入数量" : quantityPreview}}</view>
     <block wx:if="{{quantityChange}}">
       <view>{{quantityChange}}</view>

@@ -669,3 +669,29 @@ test('quantity conflict refreshes, keeps the draft and waits for review before w
   await f.page.onSaveQuantityPanel();
   assert.equal(f.writes.length,1);
 });
+
+test('quantity sheet follows keyboard height only during editing and resets on hide or cancel', async () => {
+  const { page } = await fixture();
+  const resize = height => page.onQuantityKeyboard({ type: 'keyboardheightchange', detail: { height } });
+  resize(250);
+  assert.equal(page.data.quantityKeyboardHeight, 0);
+  prepare(page, 'quantity');
+  page.onQuantityKeyboard({ type: 'focus', detail: { height: 312 } });
+  assert.equal(page.data.quantityKeyboardHeight, 312);
+  resize(350);
+  for (const bad of [NaN, Infinity, -5, '30', undefined]) resize(bad);
+  assert.equal(page.data.quantityKeyboardHeight, 350);
+  resize(0);
+  assert.equal(page.data.quantityKeyboardHeight, 0);
+  resize(310);
+  page.onQuantityKeyboard({ type: 'blur', detail: { value: '2' } });
+  assert.equal(page.data.quantityKeyboardHeight, 0);
+  resize(280);
+  page.onHide();
+  assert.equal(page.data.quantityKeyboardHeight, 0);
+  assert.equal(page.data.quantityPanelInput, '2');
+  resize(300);
+  page.onCancelQuantityPanel();
+  resize(360);
+  assert.equal(page.data.quantityKeyboardHeight, 0);
+});

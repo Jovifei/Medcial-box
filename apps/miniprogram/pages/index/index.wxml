@@ -34,6 +34,7 @@
     <view class="attention-retry" wx:elif="{{attentionUnavailable}}" bindtap="onOpenAttention" aria-role="button">提醒暂不可用 · 重试 ›</view>
     <text class="result-count" wx:else>{{filterKind === 'archived' ? '已归档 ' + items.length : items.length + ' / ' + cabinetCount}} 种</text>
     <view class="filters-toggle" bindtap="onToggleFilters" aria-role="button" aria-expanded="{{filtersVisible}}">{{filtersVisible ? '收起筛选' : '筛选排序'}} {{filtersVisible ? '⌃' : '⌄'}}</view>
+    <view class="cabinet-add" bindtap="onTapAdd" aria-role="button" aria-label="录入药品">＋ 录入</view>
   </view>
   <scroll-view class="filter-scroll" scroll-x wx:if="{{filtersVisible}}" enhanced show-scrollbar="{{false}}">
     <view class="filter-toolbar">
@@ -119,7 +120,7 @@
         <view><view wx:for="{{loc.lines}}" wx:for-item="line" wx:key="id">{{line.text}}</view></view>
       </view>
     </view>
-    <text class="expiry-line" wx:if="{{item.expiryDate !== ''}}">截止：<text class="expiry-date">{{item.expiryDate}}</text>{{item.expirySuffix}}</text>
+    <text class="expiry-line" wx:if="{{item.expiryDate !== ''}}">{{item.expiryPlace ? '最早截止' : '截止'}} <text class="expiry-date">{{item.expiryDate}}</text>{{item.expirySuffix}}{{item.expiryPlace ? ' · ' + item.expiryPlace : ''}}</text>
     <text class="expiry-line" wx:else>{{item.expiryText}}</text>
     <view class="tag-row" wx:if="{{item.displayTags.length > 0}}">
       <text class="medicine-tag {{tag.kind}}" wx:for="{{item.displayTags}}" wx:for-item="tag" wx:key="index">{{tag.label}}</text>
@@ -134,7 +135,5 @@
   </block>
 
   <view class="safety-note">清单只用于家庭库存管理；库存存在不等于适合服用。请以药品说明书及医生或药师指导为准。</view>
-  <view class="bottom-spacer"></view>
-  <view class="floating-add" bindtap="onTapAdd" aria-label="录入药品">＋ <text>录入药品</text></view>
 
 </view>

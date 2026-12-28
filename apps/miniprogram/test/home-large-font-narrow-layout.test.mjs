@@ -25,19 +25,18 @@ test("home filter chips stay on one line inside the horizontal scroll", () => {
   assert.match(markup, /<scroll-view class="filter-scroll" scroll-x/);
 });
 
-test("home bottom spacer grows with font size so the floating add button cannot cover the safety note", () => {
+test("home add action stays outside inventory rows and cannot obscure the safety note", () => {
   const css = read("pages/index/index.wxss");
-  const pageRule = css.match(/\.page\s*\{([^}]+)\}/);
-  assert.ok(pageRule, "home page padding rule must exist");
-  // em 随字号缩放（与 medicine-detail 的底部留白做法一致），不能用固定 100px。
-  assert.match(pageRule[1], /padding:[^;]*calc\(\s*[\d.]+em\s*\+/, "bottom padding must scale with font size via em");
-  assert.doesNotMatch(pageRule[1], /100px/);
-  // 悬浮按钮保留最小触控高度且随内容增高（不含固定 height 或 line-height 锁死）。
-  const floating = css.match(/\.floating-add\s*\{([^}]+)\}/);
-  assert.ok(floating, "floating add rule must exist");
-  assert.match(floating[1], /min-height:\s*48px/);
-  assert.doesNotMatch(floating[1], /(^|[^-])height:\s*\d+px/);
-  assert.doesNotMatch(floating[1], /line-height:\s*\d+px/);
+  const markup = read("pages/index/index.wxml");
+  const tools = markup.slice(markup.indexOf('class="cabinet-tools"'), markup.indexOf('<scroll-view class="filter-scroll"'));
+  assert.match(tools, /class="cabinet-add"[^>]*bindtap="onTapAdd"[^>]*aria-role="button"/);
+  assert.doesNotMatch(markup, /floating-add|bottom-spacer/);
+  assert.match(css, /\.cabinet-tools\s*\{[^}]*flex-wrap:\s*wrap/);
+  const rule = css.match(/\.cabinet-add\s*\{([^}]+)\}/);
+  assert.ok(rule);
+  assert.match(rule[1], /min-height:\s*48px/);
+  assert.doesNotMatch(rule[1], /position:\s*(fixed|absolute)|(^|[^-])height:\s*\d+px|line-height:\s*\d+px/);
+  assert.match(css, /\.page\s*\{[^}]*padding:[^;]*calc\(\s*[\d.]+em\s*\+\s*env\(safe-area-inset-bottom\)/);
 });
 
 test("home keeps the date token intact and stacks metrics at 320 wide", () => {

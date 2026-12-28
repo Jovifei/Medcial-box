@@ -73,6 +73,7 @@ interface MedicineDetailPageData {
   quantityChange: string;
   quantityReentry: boolean;
   quantityPanelId: string;
+  quantityKeyboardHeight: number;
   quantityPanelInput: string;
   quantityPreview: string;
   quantityPanelBusy: boolean;
@@ -158,6 +159,7 @@ function quantityText(batch: MedicationBatchSummary): string {
 }
 
 const emptyQuantity = {
+  quantityKeyboardHeight: 0,
   quantityPanelId: "", quantityOriginal: null as MedicationBatchSummary | null, quantityContext: "", quantityChange: "",
   quantityPanelInput: "", quantityPreview: "", quantityReentry: false,
 };
@@ -361,7 +363,7 @@ Page({
   coverSeq: 0,
   onHide(): void {
     ++this.refreshSeq; ++this.photoSeq; ++this.coverSeq; ++this.noteActionSeq; ++this.aiSummarySeq;
-    this.setData({ noteSubmitting: false });
+    this.setData({ noteSubmitting: false, quantityKeyboardHeight: 0 });
   },
   onUnload(): void {
     ++this.refreshSeq; ++this.photoSeq; ++this.coverSeq; ++this.photoActionSeq; ++this.noteActionSeq; ++this.aiSummarySeq;
@@ -1177,6 +1179,13 @@ Page({
     const input = reenter ? "" : this.data.quantityPanelInput;
     this.setData({ quantityOriginal: { ...batch }, quantityChange: "", quantityContext: batchContext(batch),
       quantityReentry: reenter, quantityPanelInput: input, quantityPreview: previewQuantity(batch, input) });
+  },
+  onQuantityKeyboard(event: { type: string; detail?: { height?: number } }): void {
+    if (!this.data.quantityPanelId) return;
+    const height = event.type === "blur" ? 0 : event.detail?.height;
+    if (typeof height === "number" && Number.isFinite(height) && height >= 0 && height !== this.data.quantityKeyboardHeight) {
+      this.setData({ quantityKeyboardHeight: height });
+    }
   },
   onQuantityPanelInput(event: { detail: { value: string } }): void {
     const batch = this.data.quantityOriginal;

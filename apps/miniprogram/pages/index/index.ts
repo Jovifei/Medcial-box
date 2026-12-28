@@ -56,6 +56,7 @@ interface CabinetItem {
   expanded: boolean;
   locationAction: string;
   displayPlace: string;
+  expiryPlace: string;
   displayQuantity: string;
   /** 开封状态文案（S5-A：显式化此前静默的开封态，空串=无已开封批次）。 */
   openedText: string;
@@ -157,7 +158,10 @@ function atLocation(item: CabinetItem, keyword: string, filter: CabinetFilter): 
   return { ...item, ...first?.summary,
     risks: first ? [...new Set(hits.flatMap(loc => loc.summary.risks))] : item.risks,
     locations: first ? [first, ...others] : item.locations,
-    displayPlace: (first ?? item.locations[0])?.label ?? "",
+    displayPlace: first?.label ?? item.locationText,
+    expiryPlace: !first && multi && item.earliestDate
+      ? item.locations.find(loc => loc.summary.earliestDate === item.earliestDate)?.label ?? ""
+      : "",
     displayQuantity: (multi ? first ? "此处 " : "共 " : "") + (first?.quantity ?? item.quantityText),
     otherExpiry: warning ? warning.label + "另有已过期批次" : "",
   };
@@ -178,11 +182,8 @@ function toCabinetItem(medicine: MedicationSummary): CabinetItem {
     return { place, label: place || "位置未填", quantity: stockQuantity(batches), summary, lines };
   });
   const locations = places.map(p => p.place).filter(Boolean);
-  const locationText = locations.length === 0
-    ? ""
-    : locations.length <= 2
-      ? locations.join(" / ")
-      : `${locations.slice(0, 2).join(" / ")} 等 ${locations.length} 处`;
+  const locationText = places.slice(0, 2).map(p => p.label).join(" / ") +
+    (places.length > 2 ? ` 等 ${places.length} 处` : "");
   return {
     id: medicine.id,
     updatedAt: medicine.createdAt ?? medicine.updatedAt ?? "",
@@ -193,7 +194,7 @@ function toCabinetItem(medicine: MedicationSummary): CabinetItem {
     ...batchSummary(medicine, inCabinet),
     locations: places, otherExpiry: "",
     locationAction: locations.length === places.length ? "共 " + locations.length + " 处" : "查看位置",
-    expanded: false, displayPlace: "", displayQuantity: "",
+    expanded: false, displayPlace: "", displayQuantity: "", expiryPlace: "",
     needsInfo: medicine.specification === null || medicine.manufacturer === null ||
       medicine.activeIngredients.length === 0 || medicine.leaflet.reviewStatus === "unverified",
     searchText: [medicine.name, medicine.specification, medicine.manufacturer,

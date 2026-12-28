@@ -160,14 +160,21 @@ test("batch: original value stays fixed, unit and validation follow edits, save 
 test("location search scopes date, risk and filter counts but shows the other expired place", async () => {
   const old = {...batch("old","卧室",1,"expired"),managementExpiryDate:"2026-01-01"};
   const good = {...batch("new","客厅",6,"ok"),managementExpiryDate:"2028-12-01"};
-  const multi = {...medicine, stockStatus:{state:"ok"},batches:[old,good]};
+  const multi = {...medicine, stockStatus:{state:"ok"},batches:[good,old]};
   const home = mount("index", {listMedicines:async()=>({medicines:[multi]}),getPendingNotifications:async()=>({items:[]})});
   await home.refresh();
+  const combined = home.data.items[0];
+  assert.equal(combined.displayPlace,"客厅 / 卧室");
+  assert.equal(combined.displayQuantity,"共 7盒");
+  assert.equal(combined.expiryDate,"2026-01-01");
+  assert.equal(combined.expiryPlace,"卧室");
   home.onSearchInput({detail:{value:"客厅"}});
   home.onToggleLocations(event({id:"multi"}));
   const row=home.data.items[0];
   assert.equal(row.expiryDate,"2028-12-01");
   assert.equal(row.displayQuantity,"此处 6盒");
+  assert.equal(row.displayPlace,"客厅");
+  assert.equal(row.expiryPlace,"");
   assert.equal(row.attentionLabel,"");
   assert.match(row.otherExpiry,/卧室.*过期/);
   assert.equal(row.locations[0].place,"客厅");
@@ -195,9 +202,24 @@ test("same place separates expiry by batch and does not borrow a date for an unk
   home.onSearchInput({detail:{value:"卧室"}});
   const row=home.data.items[0];
   assert.equal(row.displayQuantity,"此处 6盒");
+  assert.equal(row.displayPlace,"卧室");
+  assert.equal(row.expiryPlace,"");
   assert.match(row.locations[0].lines[0].text,/2盒.*已过期.*2026-01-01/);
   assert.equal(row.locations[0].lines[1].text,"4盒 · 2028-12-01");
   home.onSearchInput({detail:{value:"玄关"}});
   assert.equal(home.data.items[0].expiryText,"有效期未知");
   assert.equal(home.data.items[0].expiryDate,"");
+});
+
+test("multi-place total includes the unlabelled stock and identifies its earlier date", async () => {
+  const old = { ...batch("old", null, 1, "expired"), managementExpiryDate: "2026-01-01" };
+  const good = { ...batch("new", "客厅", 6, "ok"), managementExpiryDate: "2028-12-01" };
+  const multi = { ...medicine, batches: [good, old] };
+  const home = mount("index", { listMedicines: async () => ({ medicines: [multi] }),
+    getPendingNotifications: async () => ({ items: [] }) });
+  await home.refresh();
+  const row = home.data.items[0];
+  assert.equal(row.displayPlace, "客厅 / 位置未填");
+  assert.equal(row.expiryPlace, "位置未填");
+  assert.equal(row.displayQuantity, "共 7盒");
 });

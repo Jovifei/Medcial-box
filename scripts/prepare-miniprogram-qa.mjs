@@ -205,6 +205,8 @@ const reviewedSourceTrees = new Set([
   'c7ef789ee68f3685b7921f2f370d08cc780139fb',
   // 余量版本核对与按位置显示效期。对照 c7ef789e，50 个模块的微信、文件和依赖清单一致，路由与组件不变。
   '6480f74bf8a84d96ed8bf71adb93ddc8b3c1fddc',
+  // MEDBOX-20261228-06：首页位置、录入布局和批次数量键盘避让。新增事件仅用于弹层高度。
+  'c0a39c41f351a9d95c1359d85725236468f2bcce',
 ]);
 const reviewedComponents = new Map([
   ['business-nav', 'components/business-nav/business-nav'],
