@@ -69,7 +69,7 @@
 .place-toggle { min-height: 48px; min-width: 48px; display: flex; align-items: center; margin-left: auto; font-size: 14px; color: var(--med-accent, #087f5b); }
 .place-table { background: var(--med-inset, #f2f2f7); padding: 4px 12px; border-radius: 10px; margin: 4px 0 8px; }
 .place-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; font-size: 14px; padding: 8px 0; overflow-wrap: anywhere; }
-.place-row text:last-child { text-align: right; font-weight: 600; }
+.place-row > view { text-align: right; font-weight: 600; }
 .summary-primary, .expiry-line { overflow-wrap: normal; }
 .expiry-line { color: var(--med-secondary, #636366); font-size: 13px; line-height: 1.5; overflow-wrap: normal; }
 .expiry-date { white-space: nowrap; }
@@ -77,7 +77,7 @@
   .medicine-summary { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .place-toggle { margin-left: 0; }
   .place-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
-  .place-row text:last-child { text-align: left; }
+  .place-row > view { text-align: left; }
 }
 .tag-row, .medicine-status-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0 58px; }
 .medicine-tag, .status-pill { padding: 2px 6px; border-radius: 5px; font-size: 11px; line-height: 1.5; color: var(--med-secondary, #636366); background: var(--med-inset, #f2f2f7); }

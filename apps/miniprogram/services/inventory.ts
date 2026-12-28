@@ -60,12 +60,16 @@ export function stockQuantity(batches: Batch[]): string {
   return parts.join(" + ");
 }
 
-export function stockLocations(active: Batch[]) {
+export function stockGroups(active: Batch[]) {
   const groups = new Map<string, Batch[]>();
   for (const b of active) {
     const place = b.storageLocation?.trim() ?? "";
     if (!groups.has(place)) groups.set(place, []);
     groups.get(place)!.push(b);
   }
-  return [...groups].map(([place, batches]) => ({ place, label: place || "位置未填", quantity: stockQuantity(batches) }));
+  return groups;
+}
+
+export function stockLocations(active: Batch[]) {
+  return [...stockGroups(active)].map(([place, batches]) => ({ place, label: place || "位置未填", quantity: stockQuantity(batches) }));
 }

@@ -156,3 +156,48 @@ test("batch: original value stays fixed, unit and validation follow edits, save 
   assert.equal(writes[0][2].quantity,0.5);
   assert.equal(writes[0][2].unit,"ml");
 });
+
+test("location search scopes date, risk and filter counts but shows the other expired place", async () => {
+  const old = {...batch("old","卧室",1,"expired"),managementExpiryDate:"2026-01-01"};
+  const good = {...batch("new","客厅",6,"ok"),managementExpiryDate:"2028-12-01"};
+  const multi = {...medicine, stockStatus:{state:"ok"},batches:[old,good]};
+  const home = mount("index", {listMedicines:async()=>({medicines:[multi]}),getPendingNotifications:async()=>({items:[]})});
+  await home.refresh();
+  home.onSearchInput({detail:{value:"客厅"}});
+  home.onToggleLocations(event({id:"multi"}));
+  const row=home.data.items[0];
+  assert.equal(row.expiryDate,"2028-12-01");
+  assert.equal(row.displayQuantity,"此处 6盒");
+  assert.equal(row.attentionLabel,"");
+  assert.match(row.otherExpiry,/卧室.*过期/);
+  assert.equal(row.locations[0].place,"客厅");
+  assert.match(row.locations[1].lines[0].text,/1盒.*已过期.*2026-01-01/);
+  assert.equal(home.data.riskCounts[0].count,0);
+  assert.equal(home.data.expiringCount + home.data.expiredCount,0);
+  home.onSelectFilter(event({kind:"expired"}));
+  assert.equal(home.data.items.length,0);
+  home.onSearchInput({detail:{value:"卧室"}});
+  assert.equal(home.data.items[0].displayQuantity,"此处 1盒");
+  assert.equal(home.data.expiredCount,1);
+  home.onSelectFilter(event({kind:"expired"}));
+  home.onSearchInput({detail:{value:"不存在"}});
+  assert.equal(home.data.missingInfoCount,0);
+  assert.equal(home.data.lowStockCount,0);
+});
+
+test("same place separates expiry by batch and does not borrow a date for an unknown batch", async () => {
+  const first={...batch("a","卧室",2,"expired"), managementExpiryDate:"2026-01-01"};
+  const second={...batch("b","卧室",4,"ok"), managementExpiryDate:"2028-12-01"};
+  const other={...batch("c","玄关",1,"unknown"),managementExpiryDate:null};
+  const item={...medicine,expiryState:{state:"expired",label:"已过期"},batches:[first,second,other]};
+  const home=mount("index",{listMedicines:async()=>({medicines:[item]})});
+  await home.refresh();
+  home.onSearchInput({detail:{value:"卧室"}});
+  const row=home.data.items[0];
+  assert.equal(row.displayQuantity,"此处 6盒");
+  assert.match(row.locations[0].lines[0].text,/2盒.*已过期.*2026-01-01/);
+  assert.equal(row.locations[0].lines[1].text,"4盒 · 2028-12-01");
+  home.onSearchInput({detail:{value:"玄关"}});
+  assert.equal(home.data.items[0].expiryText,"有效期未知");
+  assert.equal(home.data.items[0].expiryDate,"");
+});

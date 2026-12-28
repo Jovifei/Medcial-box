@@ -112,9 +112,11 @@
       <view wx:if="{{item.locations.length > 1}}" class="place-toggle" catchtap="onToggleLocations" data-id="{{item.id}}"
         aria-role="button" aria-expanded="{{item.expanded}}">{{item.locationAction}} {{item.expanded ? '⌃' : '⌄'}}</view>
     </view>
+    <view class="hint" wx:if="{{item.otherExpiry}}">{{item.otherExpiry}}</view>
     <view class="place-table" wx:if="{{item.expanded}}">
       <view class="place-row" wx:for="{{item.locations}}" wx:for-item="loc" wx:key="place">
-        <text>{{loc.label}}</text><text>{{loc.quantity}}</text>
+        <text>{{loc.label}}</text>
+        <view><view wx:for="{{loc.lines}}" wx:for-item="line" wx:key="id">{{line.text}}</view></view>
       </view>
     </view>
     <text class="expiry-line" wx:if="{{item.expiryDate !== ''}}">截止：<text class="expiry-date">{{item.expiryDate}}</text>{{item.expirySuffix}}</text>

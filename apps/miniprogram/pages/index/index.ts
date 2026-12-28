@@ -2,7 +2,7 @@ import { api, ApiError, readToken, captureSessionIdentity, isCurrentSession } fr
 import { scopedStorageKey } from "../../services/session-scope";
 import { ensureLoggedIn } from "../../services/auth";
 import { PURPOSE_TAG_OPTIONS, purposeCategoryLabel } from "../../services/medicine-tags";
-import { inventoryChecks, inventoryRisks, riskCounts, stockLocations, stockQuantity, type Risk } from "../../services/inventory";
+import { inventoryChecks, inventoryRisks, riskCounts, stockGroups, stockQuantity, type Risk } from "../../services/inventory";
 import type {
   ExpiryState,
   MedicationSummary,
@@ -49,7 +49,9 @@ interface CabinetItem {
   coverPhotoPath: string;
   /** 存放位置摘要（去重后最多两处，多余合并为「等 N 处」；无则空串）。 */
   locationText: string;
-  locations: ReturnType<typeof stockLocations>;
+  locations: Array<{ place: string; label: string; quantity: string; lines: Array<{ id: string; text: string }>;
+    summary: ReturnType<typeof batchSummary> }>;
+  otherExpiry: string;
   risks: Risk[];
   expanded: boolean;
   locationAction: string;
@@ -74,10 +76,7 @@ function purposeText(medicine: MedicationSummary): string {
   return "用途待确认";
 }
 
-function toCabinetItem(medicine: MedicationSummary): CabinetItem {
-  // B23：在库口径 = 未处置批次（含已过期但尚未处理的待处理项）。
-  // 已处置（handled）批次保留在详情/历史中，但不再驱动卡片日期、状态与提醒。
-  const inCabinet = medicine.batches.filter((batch) => batch.dispositionStatus !== "handled");
+function batchSummary(medicine: MedicationSummary, inCabinet: MedicationSummary["batches"]) {
   const activeExpiryStates = inCabinet.map((batch) => batch.managementExpiryState?.state ?? batch.expiryState.state);
   const severity: Record<ExpiryState, number> = { expired: 0, due_this_month: 1, expiring_soon: 2, unknown: 3, ok: 4 };
   const state = activeExpiryStates.length > 0
@@ -108,19 +107,11 @@ function toCabinetItem(medicine: MedicationSummary): CabinetItem {
     ok: "有效期正常",
     unknown: "有效期未知",
   };
-  // S5-A「完整状态」：存放位置 + 开封态在 TS 预计算成文案，模板只读取字段（延续 R17）。
-  const places = stockLocations(inCabinet);
-  const locations = places.map(p => p.place).filter(Boolean);
-  const locationText = locations.length === 0
-    ? ""
-    : locations.length <= 2
-      ? locations.join(" / ")
-      : `${locations.slice(0, 2).join(" / ")} 等 ${locations.length} 处`;
   const openedCount = inCabinet.filter((batch) => batch.openedState === "opened").length;
   const openedText = openedCount === 0 ? "" : openedCount === 1 ? "已开封" : `已开封 · ${openedCount} 批`;
   const isExhausted = inCabinet.length > 0 && (medicine.stockStatus?.state === "exhausted" || inCabinet.every((batch) => batch.quantity === 0));
   const stockState = medicine.stockStatus?.state ?? "unknown";
-  const risks = inventoryRisks(medicine);
+  const risks = inventoryRisks(inCabinet.length ? { ...medicine, batches: inCabinet } : medicine);
   const attentionLabel = medicine.isArchived ? ""
     : risks.includes("expired") ? "已过期或开封期限已到"
     : isExhausted ? "已用完"
@@ -128,19 +119,10 @@ function toCabinetItem(medicine: MedicationSummary): CabinetItem {
         : risks.includes("low_stock") ? "库存不足" : risks.includes("needs_check") ? "待核对" : "";
   const attentionClass = state === "expired" || attentionLabel === "已用完" ? "expired" : "soon";
   return {
-    id: medicine.id,
-    updatedAt: medicine.createdAt ?? medicine.updatedAt ?? "",
-    name: medicine.name,
-    specification: medicine.specification ?? "规格未记录",
-    purpose: purposeText(medicine),
-    quantityText: inCabinet.length ? stockQuantity(inCabinet) : medicine.batches.length ? "批次均已处理" : "暂无批次记录",
-    risks,
-    locations: places,
-    locationAction: locations.length === places.length ? "共 " + locations.length + " 处" : "查看位置",
-    expanded: false, displayPlace: "", displayQuantity: "",
+    risks, openedText,
     expiryText: dateRecords.length > 0
       ? (dateRecords[0].source === "opened" ? `截止：${dateRecords[0].date}（开封期优先）` : `截止：${dateRecords[0].date}`)
-      : medicine.batches.length > 0 && inCabinet.length === 0 ? "批次均已处理" : medicine.expiryState?.label ?? "有效期未知",
+      : medicine.batches.length > 0 && inCabinet.length === 0 ? "批次均已处理" : inCabinet.length ? stateLabels[state] : medicine.expiryState?.label ?? "有效期未知",
     // T3 第二项：日期单独成段并禁止断行，避免 320 宽 / 200% 字号下日期逐段拆行。
     expiryDate: dateRecords.length > 0 ? dateRecords[0].date : "",
     expirySuffix: dateRecords.length > 0
@@ -155,6 +137,63 @@ function toCabinetItem(medicine: MedicationSummary): CabinetItem {
     hasUnknownQuantity: medicine.batches.length === 0 || inCabinet.some((batch) => batch.quantity === null),
     hasUnknownExpiry: medicine.batches.length === 0 || activeExpiryStates.includes("unknown"),
     isExhausted,
+    earliestDate: dateRecords[0]?.sortDate ?? null,
+  };
+}
+
+function atLocation(item: CabinetItem, keyword: string, filter: CabinetFilter): CabinetItem {
+  const hits = keyword ? item.locations.filter(loc => loc.place.toLocaleLowerCase().includes(keyword)) : [];
+  const first = hits.find(({ summary }) => {
+    if (filter === "expiring") return summary.risks.includes("expired") || summary.risks.includes("expiry_due");
+    if (filter === "low") return summary.risks.includes("low_stock");
+    if (filter === "unknown") return summary.hasUnknownQuantity || summary.hasUnknownExpiry;
+    if (filter === "opened") return !!summary.openedText;
+    if (filter === "exhausted") return summary.isExhausted;
+    return summary.risks.some(risk => risk === filter);
+  }) ?? hits[0];
+  const multi = item.locations.length > 1;
+  const others = item.locations.filter(loc => loc !== first);
+  const warning = first && others.find(loc => loc.summary.risks.includes("expired"));
+  return { ...item, ...first?.summary,
+    risks: first ? [...new Set(hits.flatMap(loc => loc.summary.risks))] : item.risks,
+    locations: first ? [first, ...others] : item.locations,
+    displayPlace: (first ?? item.locations[0])?.label ?? "",
+    displayQuantity: (multi ? first ? "此处 " : "共 " : "") + (first?.quantity ?? item.quantityText),
+    otherExpiry: warning ? warning.label + "另有已过期批次" : "",
+  };
+}
+
+function toCabinetItem(medicine: MedicationSummary): CabinetItem {
+  // B23：在库口径 = 未处置批次（含已过期但尚未处理的待处理项）。
+  // 已处置（handled）批次保留在详情/历史中，但不再驱动卡片日期、状态与提醒。
+  const inCabinet = medicine.batches.filter((batch) => batch.dispositionStatus !== "handled");
+  const places = [...stockGroups(inCabinet)].map(([place, batches]) => {
+    const summary = batchSummary(medicine, batches);
+    const lines = batches.map(batch => {
+      const part = batches.length === 1 ? summary : batchSummary(medicine, [batch]);
+      const text = [stockQuantity([batch]), part.state === "ok" ? "" : part.stateLabel,
+        part.expiryDate + part.expirySuffix].filter(Boolean).join(" · ");
+      return { id: batch.id, text };
+    });
+    return { place, label: place || "位置未填", quantity: stockQuantity(batches), summary, lines };
+  });
+  const locations = places.map(p => p.place).filter(Boolean);
+  const locationText = locations.length === 0
+    ? ""
+    : locations.length <= 2
+      ? locations.join(" / ")
+      : `${locations.slice(0, 2).join(" / ")} 等 ${locations.length} 处`;
+  return {
+    id: medicine.id,
+    updatedAt: medicine.createdAt ?? medicine.updatedAt ?? "",
+    name: medicine.name,
+    specification: medicine.specification ?? "规格未记录",
+    purpose: purposeText(medicine),
+    quantityText: inCabinet.length ? stockQuantity(inCabinet) : medicine.batches.length ? "批次均已处理" : "暂无批次记录",
+    ...batchSummary(medicine, inCabinet),
+    locations: places, otherExpiry: "",
+    locationAction: locations.length === places.length ? "共 " + locations.length + " 处" : "查看位置",
+    expanded: false, displayPlace: "", displayQuantity: "",
     needsInfo: medicine.specification === null || medicine.manufacturer === null ||
       medicine.activeIngredients.length === 0 || medicine.leaflet.reviewStatus === "unverified",
     searchText: [medicine.name, medicine.specification, medicine.manufacturer,
@@ -167,11 +206,9 @@ function toCabinetItem(medicine: MedicationSummary): CabinetItem {
     purposeTags: (medicine.purposeTags ?? []).map((tag) => PURPOSE_TAG_LABELS[tag] ?? tag),
     displayTags: [],
     extraTagCount: 0,
-    earliestDate: dateRecords.length > 0 ? dateRecords[0].sortDate : null,
     coverPhotoId: medicine.coverPhotoId ?? "",
     coverPhotoPath: "",
     locationText,
-    openedText,
     isArchived: medicine.isArchived === true,
   };
 }
@@ -423,26 +460,7 @@ Page({
 
   applyMedicines(medicines: MedicationSummary[], familyName: string): void {
     const allItems = medicines.map(toCabinetItem);
-    const currentItems = allItems.filter((item) => !item.isArchived);
-    let expiredCount = 0;
-    let expiringCount = 0;
-    for (const item of currentItems) {
-      const state = item.state;
-      if (state === "expired") expiredCount += 1;
-      else if (state === "due_this_month" || state === "expiring_soon") expiringCount += 1;
-    }
-    this.setData({ isExample: false, familyName, allItems, expiredCount, expiringCount, loading: false, errorMessage: "", errorStale: false, stageLabel: "药箱首页" });
-    const lowStockCount = currentItems.filter((item) => item.stockState === "low" || item.stockState === "exhausted" || item.isExhausted).length;
-    const missingInfoCount = currentItems.filter((item) => item.needsInfo).length;
-    this.setData({
-      lowStockCount,
-      missingInfoCount,
-      filters: [
-        { id: "expiring", label: "临期 / 过期", count: expiredCount + expiringCount },
-        { id: "low", label: "库存不足", count: lowStockCount },
-        { id: "missing", label: "待补资料", count: missingInfoCount },
-      ],
-    });
+    this.setData({ isExample: false, familyName, allItems, loading: false, errorMessage: "", errorStale: false, stageLabel: "药箱首页" });
     const highlightKey = scopedStorageKey("cabinet-saved-highlight");
     let id: string | undefined;
     try {
@@ -559,7 +577,11 @@ Page({
       const matchesPurpose = data.selectedPurposes.length === 0 ||
         item.purposeTags.some((label) => data.selectedPurposes.includes(label));
       return matchesKeyword && matchesArchive && matchesPopulation && matchesPurpose;
-    });
+    }).map(item => atLocation(item, keyword, data.filterKind));
+    const expiredCount = matches.filter(item => item.risks.includes("expired")).length;
+    const expiringCount = matches.filter(item => item.risks.includes("expiry_due") && !item.risks.includes("expired")).length;
+    const lowStockCount = matches.filter(item => item.risks.includes("low_stock")).length;
+    const missingInfoCount = matches.filter(item => item.needsInfo).length;
     const filtered = matches.filter(item => {
       switch (data.filterKind) {
         case "archived":
@@ -574,14 +596,9 @@ Page({
         default: return item.risks.includes(data.filterKind);
       }
     });
-    const items = filtered.map(item => {
-      const hit = keyword ? item.locations.find(loc => loc.place.toLocaleLowerCase().includes(keyword)) : undefined;
-      const multi = item.locations.length > 1;
-      return { ...withDisplayTags(item), expanded: data.expandedIds.includes(item.id),
-        displayPlace: (hit ?? item.locations[0])?.label ?? "",
-        displayQuantity: (multi ? hit ? "此处 " : "共 " : "") + (hit?.quantity ?? item.quantityText),
-      };
-    }).sort((left, right) => {
+    const items = filtered.map(item => ({
+      ...withDisplayTags(item), expanded: data.expandedIds.includes(item.id),
+    })).sort((left, right) => {
       if (data.sortKey === "recent") return right.updatedAt.localeCompare(left.updatedAt);
       if (data.sortKey === "name") return left.name.localeCompare(right.name, "zh-Hans-CN");
       // B19：未知日期两种方向都置末；已知日期按方向比较，同日期保持稳定排序。
@@ -603,7 +620,13 @@ Page({
         { title: "需要关注", items: items.filter((item) => item.attentionLabel !== "") },
         { title: "其他库存", items: items.filter((item) => item.attentionLabel === "") },
       ].filter((group) => group.items.length > 0);
-    this.setData({ items, itemGroups, riskCounts: riskCounts(matches), cabinetCount: data.allItems.filter((item) => !item.isArchived).length,
+    this.setData({ expiredCount, expiringCount, lowStockCount, missingInfoCount,
+      filters: [
+        { id: "expiring", label: "临期 / 过期", count: expiredCount + expiringCount },
+        { id: "low", label: "库存不足", count: lowStockCount },
+        { id: "missing", label: "待补资料", count: missingInfoCount },
+      ],
+      items, itemGroups, riskCounts: riskCounts(matches), cabinetCount: data.allItems.filter((item) => !item.isArchived).length,
       filterLabel: labels[data.filterKind], filterSummary: summary, hasActiveFilters,
       isFiltered });
   },

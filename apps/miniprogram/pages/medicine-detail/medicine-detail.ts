@@ -68,6 +68,10 @@ interface LeafletPhotoView extends LeafletPhotoSummary {
 }
 
 interface MedicineDetailPageData {
+  quantityOriginal: MedicationBatchSummary | null;
+  quantityContext: string;
+  quantityChange: string;
+  quantityReentry: boolean;
   quantityPanelId: string;
   quantityPanelInput: string;
   quantityPreview: string;
@@ -151,6 +155,16 @@ function quantityText(batch: MedicationBatchSummary): string {
   if (batch.quantity === null) return "数量未知";
   if (batch.quantity === 0) return "已用完";
   return `${batch.quantity} ${UNIT_LABELS[batch.unit] ?? "个单位"}`;
+}
+
+const emptyQuantity = {
+  quantityPanelId: "", quantityOriginal: null as MedicationBatchSummary | null, quantityContext: "", quantityChange: "",
+  quantityPanelInput: "", quantityPreview: "", quantityReentry: false,
+};
+
+function batchContext(batch: MedicationBatchSummary): string {
+  const view = toBatchView(batch);
+  return [view.place, view.title, view.packageDate].join(" · ");
 }
 
 function previewQuantity(batch: MedicationBatchSummary, input: string): string {
@@ -264,8 +278,7 @@ function shanghaiToday(): string {
 
 Page({
   data: {
-    quantityPanelId: "", quantityPreview: "",
-    quantityPanelInput: "",
+    ...emptyQuantity,
     quantityPanelBusy: false,
     medicineId: "",
     medicineSummary: null as MedicationSummary | null,
@@ -367,7 +380,7 @@ Page({
       notes: [], noteInput: "", noteSubmitting: false, noteVisibilityIndex: 0, stockStatusText: "", thresholdEnabled: false,
       attentionMessages: [], summaryQuantity: "", summaryLocations: "", summaryBatches: 0, summaryExpiry: "",
       thresholdQuantity: "", thresholdUnitIndex: 4, savingThreshold: false, restockBusy: false, busyBatchId: "",
-      quantityPanelId: "", quantityPreview: "", quantityPanelInput: "", quantityPanelBusy: false,
+      ...emptyQuantity, quantityPanelBusy: false,
       coverPhotoPath: "", photoError: "", coverPhotoError: "", photoLoading: false,
       coverPhotoLoading: false, photoStatus: "", photoUploading: false, photoBusyId: "", openingSplitBatchId: "", openingSplitPreview: "",
       openingSplitQuantity: "1", openingSplitDate: "", openingSplitMode: "none", openingSplitModeIndex: 0,
@@ -477,7 +490,16 @@ Page({
       const suffix = monthOnly ? "（按包装月份）" : batch.managementExpirySource === "opened" ? "（开封期优先）" : "";
       return [{ sortDate, label: `${monthOnly ? batch.expiry.value : date}${suffix}` }];
     }).sort((left, right) => left.sortDate.localeCompare(right.sortDate));
+    // 刷新详情不能把尚未确认的版本交给旧草稿。
+    const original = this.data.quantityOriginal;
+    const latest = original && activeBatches.find(batch => batch.id === original.id);
+    const unavailable = original && (!latest || medicine.isArchived);
+    if (unavailable) wx.showToast({ title: "这份库存已不可修改", icon: "none" });
     this.setData({
+      ...(unavailable ? emptyQuantity : {
+        quantityChange: latest && latest.version !== original?.version
+          ? "库存已更新 · " + batchContext(latest) + " · " + quantityText(latest) : "",
+      }),
       medicineSummary: medicine,
       name: medicine.name,
       specText: medicine.specification ?? "规格未记录",
@@ -1142,31 +1164,42 @@ Page({
   onAdjustQuantity(event: { currentTarget: { dataset: { id?: string } } }): void {
     if (this.captureDetailAction() === null) return;
     const batch = this.data.medicineSummary?.batches.find((item) => item.id === event.currentTarget.dataset.id);
-    if (!batch) return;
+    if (!batch || batch.dispositionStatus === "handled" || this.data.medicineSummary?.isArchived) return;
     const input = batch.quantity === null ? "" : String(batch.quantity);
-    this.setData({ quantityPanelId: batch.id, quantityPanelInput: input, quantityPreview: previewQuantity(batch, input) });
+    this.setData({ ...emptyQuantity, quantityPanelId: batch.id, quantityOriginal: { ...batch },
+      quantityContext: batchContext(batch), quantityPanelInput: input, quantityPreview: previewQuantity(batch, input) });
+  },
+  onReviewQuantity(): void {
+    if (!this.captureDetailAction() || this.data.quantityPanelBusy || !this.data.quantityChange || this.data.loading) return;
+    const batch = this.data.medicineSummary?.batches.find(item => item.id === this.data.quantityPanelId);
+    if (!batch || batch.dispositionStatus === "handled" || this.data.medicineSummary?.isArchived) return;
+    const reenter = this.data.quantityReentry || batch.unit !== this.data.quantityOriginal?.unit;
+    const input = reenter ? "" : this.data.quantityPanelInput;
+    this.setData({ quantityOriginal: { ...batch }, quantityChange: "", quantityContext: batchContext(batch),
+      quantityReentry: reenter, quantityPanelInput: input, quantityPreview: previewQuantity(batch, input) });
   },
   onQuantityPanelInput(event: { detail: { value: string } }): void {
-    const batch = this.data.medicineSummary?.batches.find(item => item.id === this.data.quantityPanelId);
-    this.setData({ quantityPanelInput: event.detail.value, quantityPreview: batch ? previewQuantity(batch, event.detail.value) : "" });
+    const batch = this.data.quantityOriginal;
+    this.setData({ quantityPanelInput: event.detail.value, quantityReentry: false,
+      quantityPreview: batch ? previewQuantity(batch, event.detail.value) : "" });
   },
-  onCancelQuantityPanel(): void { if (!this.data.quantityPanelBusy) this.setData({ quantityPanelId: "", quantityPreview: "", quantityPanelInput: "" }); },
+  onCancelQuantityPanel(): void { if (!this.data.quantityPanelBusy) this.setData({ ...emptyQuantity }); },
   onTapQuantityMask(): void {
     if (this.data.quantityPanelBusy) return;
-    const batch = this.data.medicineSummary?.batches.find((item) => item.id === this.data.quantityPanelId);
+    const batch = this.data.quantityOriginal;
     const current = batch && batch.quantity !== null ? String(batch.quantity) : "";
     if (this.data.quantityPanelInput.trim() !== current) {
       wx.showToast({ title: "请先取消或保存", icon: "none" });
       return;
     }
-    this.setData({ quantityPanelId: "", quantityPreview: "", quantityPanelInput: "" });
+    this.onCancelQuantityPanel();
   },
   noop(): void {},
   async onSaveQuantityPanel(): Promise<void> {
     const action = this.captureDetailAction();
-    if (action === null || this.data.quantityPanelBusy) return;
-    const batch = this.data.medicineSummary?.batches.find((item) => item.id === this.data.quantityPanelId);
-    if (!batch) return;
+    if (action === null || this.data.quantityPanelBusy || this.data.quantityChange || this.data.quantityReentry) return;
+    const batch = this.data.quantityOriginal;
+    if (!batch || batch.id !== this.data.quantityPanelId) return;
     const input = this.data.quantityPanelInput;
     const raw = input.trim();
     const quantity = raw === "" ? null : parseQuantityByUnit(raw, batch.unit);
@@ -1179,12 +1212,18 @@ Page({
       if (!this.detailActionIsCurrent(action)) return;
       // 只收起本次提交的输入；等待回执时新输入的余量或新面板继续留给用户保存。
       if (this.data.quantityPanelId === batch.id && this.data.quantityPanelInput === input) {
-        this.setData({ quantityPanelId: "", quantityPreview: "", quantityPanelInput: "" });
+        this.setData({ ...emptyQuantity });
       }
       this.setData({ quantityPanelBusy: false });
       await this.refresh();
     } catch (error) {
-      if (this.acceptDetailActionFailure(action, error)) wx.showToast({ title: error instanceof ApiError ? error.message : "余量未保存，请重试", icon: "none" });
+      if (!this.acceptDetailActionFailure(action, error)) return;
+      if (error instanceof ApiError && error.statusCode === 409) {
+        wx.showToast({ title: "库存已变动，请重新核对", icon: "none" });
+        await this.refresh();
+      } else {
+        wx.showToast({ title: error instanceof ApiError ? error.message : "余量未保存，请重试", icon: "none" });
+      }
     } finally {
       if (this.detailActionIsCurrent(action)) this.setData({ quantityPanelBusy: false });
     }

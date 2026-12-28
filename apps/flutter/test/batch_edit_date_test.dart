@@ -11,7 +11,7 @@ import 'package:home_medicine_flutter/features/medicine/medicine_detail_api_page
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-Future<List<http.Request>> open(WidgetTester tester) async {
+Future<List<http.Request>> open(WidgetTester tester, {bool conflict = false}) async {
   final requests = <http.Request>[];
   final medicine = {'id':'medicine','name':'合成测试药品','version':3,
     'batches':[{'id':'batch','quantity':2,'unit':'tube','lotNumber':'OLD',
@@ -20,6 +20,10 @@ Future<List<http.Request>> open(WidgetTester tester) async {
   final api = ApiClient(baseUrl:'https://synthetic.invalid',tokenProvider:() async => null,
     client:MockClient((request) async {
       requests.add(request);
+      if (conflict && request.method == 'PUT' && jsonDecode(request.body)['version'] == 2) {
+        (medicine['batches'] as List).first.addAll({'version':3,'quantity':8,'storageLocation':'卧室'});
+        return http.Response(jsonEncode({'error':{'code':'VERSION_CONFLICT','message':'conflict'}}),409,headers:{'content-type':'application/json'});
+      }
       Object data = medicine;
       if (request.url.path.endsWith('dosage-notes')) { data = {'notes':[]}; }
       else if (request.method == 'PUT' && request.url.path.endsWith('/batch')) {
@@ -44,6 +48,21 @@ Future<void> tap(WidgetTester tester,String text) async {
   await tester.pumpAndSettle();
 }
 void main() {
+  testWidgets('冲突重读同批次，草稿待确认且保留家人修改的位置', (tester) async {
+    final requests = await open(tester, conflict:true);
+    await tap(tester,'修改库存批次');
+    await tester.enterText(field('数量（必填）'),'3');
+    await tap(tester,'保存修改');
+    expect(find.text('原值 8支 → 新值 3支'),findsOneWidget);
+    expect(requests.where((r)=>r.method=='PUT'),hasLength(1));
+    await tap(tester,'保存修改');
+    final payload = jsonDecode(requests.lastWhere((r)=>r.method=='PUT').body);
+    expect(payload['version'],3);
+    expect(payload['quantity'],3);
+    expect(payload['storageLocation'],'卧室');
+  });
+
+
   testWidgets('tap batch shows live old and new values and cancel writes nothing', (tester) async {
     final requests = await open(tester);
     final row = find.byKey(const ValueKey('batch-row-batch'));

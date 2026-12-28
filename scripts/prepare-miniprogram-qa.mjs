@@ -203,6 +203,8 @@ const reviewedSourceTrees = new Set([
   '1b564220542374c4e5e858dd237be55832d55670',
   // 盘点恢复、已保存批次只读及位置提示。已核对 50 个模块，无新增 wx、文件、页面或组件能力。
   'c7ef789ee68f3685b7921f2f370d08cc780139fb',
+  // 余量版本核对与按位置显示效期。对照 c7ef789e，50 个模块的微信、文件和依赖清单一致，路由与组件不变。
+  '6480f74bf8a84d96ed8bf71adb93ddc8b3c1fddc',
 ]);
 const reviewedComponents = new Map([
   ['business-nav', 'components/business-nav/business-nav'],

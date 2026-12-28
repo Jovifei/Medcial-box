@@ -162,6 +162,19 @@ class _ProductionShellState extends State<ProductionShell>
   );
 }
 
+List<BatchRecord> _locationBatches(MedicineRecord medicine, String keyword) {
+  final query = keyword.trim().toLowerCase();
+  if (query.isEmpty) return const [];
+  return activeInventoryBatches(medicine)
+      .where(
+        (b) => (b.storageLocation ?? '').trim().toLowerCase().contains(query),
+      )
+      .toList();
+}
+
+bool _needsAttention(MedicineRecord medicine) =>
+    medicineAttention(medicine) != null || inventoryNeedsCheck(medicine);
+
 class CabinetHomePage extends StatefulWidget {
   const CabinetHomePage({
     super.key,
@@ -427,8 +440,9 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
       return true;
     }).toList();
     String? expiry(MedicineRecord medicine) {
+      final local = _locationBatches(medicine, keyword);
       final dates =
-          medicine.batches
+          (local.isEmpty ? medicine.batches : local)
               .where((batch) => batch.dispositionStatus != 'handled')
               .map((batch) => batch.managementExpiryDate)
               .whereType<String>()
@@ -462,7 +476,9 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
       .toList();
 
   bool _matches(MedicineRecord medicine, MedicineFilter criterion) {
-    final batches = activeInventoryBatches(medicine);
+    final local = _locationBatches(medicine, keyword);
+    final batches = local.isEmpty ? activeInventoryBatches(medicine) : local;
+    final scoped = local.isEmpty ? medicine : medicine.copyWith(batches: local);
     return switch (criterion) {
       MedicineFilter.all => true,
       MedicineFilter.expired => batches.any((b) => b.isExpired),
@@ -472,9 +488,9 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
             _matches(medicine, MedicineFilter.expiring),
       MedicineFilter.lowStock =>
         (batches.isNotEmpty && medicine.stockStatus == 'low') ||
-            medicineIsExhausted(medicine),
+            medicineIsExhausted(scoped),
       MedicineFilter.missingInfo => _needsInfo(medicine),
-      MedicineFilter.unknown => inventoryNeedsCheck(medicine),
+      MedicineFilter.unknown => inventoryNeedsCheck(scoped),
     };
   }
 
@@ -537,9 +553,8 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
                             style: AppType.subhead.copyWith(
                               color: filter == criterion
                                   ? colors.primaryColor
-                                  : CupertinoColors.secondaryLabel.resolveFrom(
-                                      context,
-                                    ),
+                                  : AppSemanticColors.cabinetSecondary
+                                        .resolveFrom(context),
                               decoration: filter == criterion
                                   ? TextDecoration.underline
                                   : null,
@@ -565,6 +580,14 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
   Widget build(BuildContext context) {
     final isDark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final largeText = MediaQuery.textScalerOf(context).scale(15) > 21;
+    final addMedicine = FloatingActionButton.extended(
+      heroTag: 'cabinet-add-medicine',
+      onPressed: _openEntry,
+      tooltip: '添加药品',
+      icon: const Icon(CupertinoIcons.add),
+      label: const Text('录入'),
+    );
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -604,6 +627,10 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
             tooltip: '筛选与排序',
             onPressed: _showFilterSheet,
             icon: Badge(
+              backgroundColor: AppSemanticColors.dangerLabel.resolveFrom(
+                context,
+              ),
+              textColor: CupertinoColors.systemBackground.resolveFrom(context),
               isLabelVisible: _filterCount > 0,
               label: Text('$_filterCount'),
               child: const Icon(CupertinoIcons.slider_horizontal_3),
@@ -617,16 +644,22 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
           ),
         ],
       ),
-      floatingActionButton: Padding(
-        padding: EdgeInsets.only(bottom: bottomInset),
-        child: FloatingActionButton.extended(
-          heroTag: 'cabinet-add-medicine',
-          onPressed: _openEntry,
-          tooltip: '添加药品',
-          icon: const Icon(CupertinoIcons.add),
-          label: const Text('录入'),
-        ),
-      ),
+      floatingActionButton: largeText
+          ? null
+          : Padding(
+              padding: EdgeInsets.only(bottom: bottomInset),
+              child: addMedicine,
+            ),
+      bottomNavigationBar: largeText
+          ? Padding(
+              padding: EdgeInsets.fromLTRB(16, 8, 16, bottomInset + 8),
+              child: Align(
+                heightFactor: 1,
+                alignment: Alignment.centerRight,
+                child: addMedicine,
+              ),
+            )
+          : null,
       body: AnimatedBuilder(
         animation: widget.repository,
         builder: (context, _) {
@@ -637,7 +670,12 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: EdgeInsets.fromLTRB(16, 4, 16, bottomInset + 100),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                4,
+                16,
+                largeText ? 16 : bottomInset + 100,
+              ),
               children: [
                 if (widget.repository.isOffline)
                   _ConnectionBanner(
@@ -714,7 +752,8 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
                                         CupertinoIcons.xmark_circle_fill,
                                         semanticLabel: '清除搜索',
                                         size: iconSize,
-                                        color: CupertinoColors.secondaryLabel
+                                        color: AppSemanticColors
+                                            .cabinetSecondary
                                             .resolveFrom(context),
                                       ),
                                     ),
@@ -739,9 +778,8 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
                               ? '共 ${widget.repository.medicines.length} 种 · $_sortLabel'
                               : '显示 ${visible.length} / ${widget.repository.medicines.length} 种 · $_sortLabel',
                           style: AppType.subhead.copyWith(
-                            color: CupertinoColors.secondaryLabel.resolveFrom(
-                              context,
-                            ),
+                            color: AppSemanticColors.cabinetSecondary
+                                .resolveFrom(context),
                           ),
                         ),
                         if (_filterSummary.isNotEmpty || _filterCount > 0)
@@ -849,18 +887,15 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
                           title: null,
                           medicines: visible,
                           keyword: keyword,
+                          filter: filter,
                           imageLoader: imageLoader,
                         );
                       }
                       final needsAttention = visible
-                          .where(
-                            (medicine) => medicineAttention(medicine) != null,
-                          )
+                          .where(_needsAttention)
                           .toList();
                       final other = visible
-                          .where(
-                            (medicine) => medicineAttention(medicine) == null,
-                          )
+                          .where((medicine) => !_needsAttention(medicine))
                           .toList();
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1100,11 +1135,13 @@ class _MedicineSection extends StatelessWidget {
   final String keyword;
   const _MedicineSection({
     this.keyword = "",
+    this.filter = MedicineFilter.all,
     required this.title,
     required this.medicines,
     required this.imageLoader,
   });
 
+  final MedicineFilter filter;
   final String? title;
   final List<MedicineRecord> medicines;
   final PrivateMedicineImageLoader imageLoader;
@@ -1122,7 +1159,9 @@ class _MedicineSection extends StatelessWidget {
               Text(
                 '${medicines.length} 项',
                 style: AppType.subhead.copyWith(
-                  color: CupertinoColors.secondaryLabel.resolveFrom(context),
+                  color: AppSemanticColors.cabinetSecondary.resolveFrom(
+                    context,
+                  ),
                 ),
               ),
             ],
@@ -1149,6 +1188,7 @@ class _MedicineSection extends StatelessWidget {
                 medicine: medicines[i],
                 imageLoader: imageLoader,
                 keyword: keyword,
+                filter: filter,
               ),
             ],
           ],
@@ -1164,7 +1204,9 @@ class _MedicineRow extends StatefulWidget {
     required this.medicine,
     required this.imageLoader,
     required this.keyword,
+    required this.filter,
   });
+  final MedicineFilter filter;
   final MedicineRecord medicine;
   final PrivateMedicineImageLoader imageLoader;
   final String keyword;
@@ -1178,17 +1220,42 @@ class _MedicineRowState extends State<_MedicineRow> {
   Widget build(BuildContext context) {
     final medicine = widget.medicine;
     final locations = inventoryLocations(medicine);
-    final query = widget.keyword.toLowerCase();
-    final batches = activeInventoryBatches(medicine);
+    final local = _locationBatches(medicine, widget.keyword);
+    final hit =
+        local
+            .where(
+              (b) => switch (widget.filter) {
+                MedicineFilter.expired => b.isExpired,
+                MedicineFilter.expiring => isExpiringBatch(b),
+                MedicineFilter.expiry => b.isExpired || isExpiringBatch(b),
+                MedicineFilter.unknown =>
+                  b.quantity == null ||
+                      b.managementExpiryState.state == 'unknown' ||
+                      (b.openedState == 'opened' && b.openedExpiryDate == null),
+                MedicineFilter.lowStock => b.quantity == 0,
+                _ => true,
+              },
+            )
+            .firstOrNull ??
+        local.firstOrNull;
+    final matched = hit?.storageLocation?.trim();
+    final scoped = matched == null
+        ? medicine
+        : medicine.copyWith(batches: locations[matched]);
+    final batches = activeInventoryBatches(scoped);
     batches.sort(
       (a, b) => (batchInventoryExpiry(a)?.sortKey ?? 'z').compareTo(
         batchInventoryExpiry(b)?.sortKey ?? 'z',
       ),
     );
     final batch = batches.firstOrNull;
-    final matched = locations.keys
-        .where((p) => query.isNotEmpty && p.toLowerCase().contains(query))
-        .firstOrNull;
+    final expiredElsewhere = matched == null
+        ? null
+        : locations.keys
+              .where(
+                (p) => p != matched && locations[p]!.any((b) => b.isExpired),
+              )
+              .firstOrNull;
     final place = matched ?? batch?.storageLocation?.trim() ?? '';
     final many = locations.length > 1;
     final count = locations.keys.where((key) => key.isNotEmpty).length;
@@ -1196,7 +1263,7 @@ class _MedicineRowState extends State<_MedicineRow> {
         ? inventoryQuantity(locations[matched]!)
         : inventoryQuantity(batches);
     final label = place.isEmpty ? '位置未填' : place;
-    final secondary = CupertinoColors.secondaryLabel.resolveFrom(context);
+    final secondary = AppSemanticColors.cabinetSecondary.resolveFrom(context);
     final primary = CupertinoColors.label.resolveFrom(context);
     final multiLabel = locations.containsKey('') ? '查看位置' : '共 $count 处';
     final grouped = <String>[
@@ -1247,13 +1314,13 @@ class _MedicineRowState extends State<_MedicineRow> {
                           style: AppType.subhead.copyWith(color: secondary),
                         ),
                       if (scale > 21)
-                        _MedicineStatus(medicine: medicine, batch: batch),
+                        _MedicineStatus(medicine: scoped, batch: batch),
                     ],
                   ),
                 ),
                 if (scale <= 21) ...[
                   const SizedBox(width: 6),
-                  _MedicineStatus(medicine: medicine, batch: batch),
+                  _MedicineStatus(medicine: scoped, batch: batch),
                 ],
                 Icon(
                   CupertinoIcons.chevron_forward,
@@ -1284,7 +1351,7 @@ class _MedicineRowState extends State<_MedicineRow> {
                   ),
                   style: AppType.callout.copyWith(
                     color: matched != null
-                        ? CupertinoTheme.of(context).primaryColor
+                        ? AppSemanticColors.cabinetLink.resolveFrom(context)
                         : primary,
                   ),
                 ),
@@ -1310,7 +1377,9 @@ class _MedicineRowState extends State<_MedicineRow> {
                         Text(
                           multiLabel,
                           style: AppType.callout.copyWith(
-                            color: CupertinoTheme.of(context).primaryColor,
+                            color: AppSemanticColors.cabinetLink.resolveFrom(
+                              context,
+                            ),
                           ),
                         ),
                         Icon(
@@ -1325,6 +1394,13 @@ class _MedicineRowState extends State<_MedicineRow> {
                 ),
             ],
           ),
+          if (expiredElsewhere != null)
+            Text(
+              '${expiredElsewhere.isEmpty ? "位置未填处" : expiredElsewhere}另有已过期批次',
+              style: AppType.subhead.copyWith(
+                color: AppSemanticColors.dangerLabel.resolveFrom(context),
+              ),
+            ),
           if (many && expanded)
             for (final location in grouped)
               Padding(
@@ -1335,15 +1411,41 @@ class _MedicineRowState extends State<_MedicineRow> {
                     Expanded(
                       child: Text(
                         location.isEmpty ? '位置未填' : location,
-                        style: AppType.body,
+                        style: AppType.body.copyWith(color: primary),
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        inventoryQuantity(locations[location]!),
-                        textAlign: TextAlign.end,
-                        style: AppType.body,
+                    Expanded(
+                      flex: 2,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          for (final b in locations[location]!) ...[
+                            Text(
+                              inventoryQuantity([b]),
+                              textAlign: TextAlign.end,
+                              style: AppType.body.copyWith(color: primary),
+                            ),
+                            Text(
+                              [
+                                if (b.isExpired)
+                                  '已过期'
+                                else if (isExpiringBatch(b))
+                                  '临期',
+                                if (b.managementExpirySource == 'opened') '开封期',
+                                batchInventoryExpiry(b)?.label ?? '效期未知',
+                              ].join(' · '),
+                              textAlign: TextAlign.end,
+                              style: AppType.subhead.copyWith(
+                                color: b.isExpired
+                                    ? AppSemanticColors.dangerLabel.resolveFrom(
+                                        context,
+                                      )
+                                    : secondary,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ],

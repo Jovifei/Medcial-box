@@ -26,7 +26,7 @@ function medicine(id) {
   };
 }
 
-async function fixture() {
+async function fixture(getMedicine = medicine) {
   const storage = new Map([['home_medicine_session_token', 'synthetic-token']]);
   const storageWx = {
     getStorageSync: key => storage.get(key),
@@ -62,7 +62,7 @@ async function fixture() {
         const parts = path.split('/');
         const id = parts[4];
         let data;
-        if (parts.length === 5 && parts[3] === 'medicines') data = medicine(id);
+        if (parts.length === 5 && parts[3] === 'medicines') data = getMedicine(id);
         else if (path.endsWith('/dosage-notes')) data = { notes: [
           { id: id + '-note', content: id + '-private-note', isMine: true },
         ] };
@@ -592,4 +592,80 @@ test('detail note: hide releases its old lock and the old response cannot releas
   await fresh;
   assert.equal(f.page.data.noteInput, '');
   assert.equal(f.page.data.noteSubmitting, false);
+});
+
+for (const change of [{ quantity: 8 }, { storageLocation: '客厅' }, { unit: 'ml' }]) {
+  test('quantity draft requires explicit review after resume: ' + Object.keys(change)[0], async () => {
+    let changed = false;
+    const f = await fixture(id => {
+      const value = medicine(id);
+      if (changed) Object.assign(value.batches[0], change, {version: 2});
+      return value;
+    });
+    const page = f.page;
+    page.onAdjustQuantity(event('medicine-A-single'));
+    page.onQuantityPanelInput({ detail: { value: '2' } });
+    assert.match(page.data.quantityContext, /medicine-A-private-location/);
+    page.onHide();
+    changed = true;
+    page.onShow();
+    for (let n = 0; n < 20 && page.data.loading; n++) await tick();
+    assert.equal(page.data.medicineSummary.batches[0].version, 2);
+    await page.onSaveQuantityPanel();
+    assert.equal(f.writes.length, 0);
+    assert.equal(page.data.quantityPanelInput, '2');
+    assert.match(page.data.quantityChange, /已更新/);
+    page.onReviewQuantity();
+    assert.equal(f.writes.length, 0);
+    if (change.unit) {
+      assert.equal(page.data.quantityPanelInput, '');
+      await page.onSaveQuantityPanel();
+      assert.equal(f.writes.length, 0);
+      page.onQuantityPanelInput({ detail: { value: '3' } });
+    }
+    if (change.quantity) assert.equal(page.data.quantityPreview, '原值 8盒 → 新值 2盒');
+    if (change.storageLocation) assert.match(page.data.quantityContext, /客厅/);
+    await page.onSaveQuantityPanel();
+    assert.equal(f.writes.length, 1);
+    assert.equal(f.writes[0].data.version, 2);
+  });
+}
+
+test('quantity draft closes when batch is removed and is cleared when changing families', async () => {
+  let removed = false;
+  const f = await fixture(id => {
+    const value = medicine(id);
+    if (removed) value.batches.shift();
+    return value;
+  });
+  prepare(f.page, 'quantity');
+  removed = true;
+  await f.page.refresh();
+  assert.equal(f.page.data.quantityPanelId, '');
+  await f.page.onSaveQuantityPanel();
+  assert.equal(f.writes.length, 0);
+  f.page.onAdjustQuantity(event('medicine-A-split'));
+  await f.show('B','medicine-B');
+  assert.equal(f.page.data.quantityContext, '');
+  assert.equal(f.page.data.quantityOriginal, null);
+});
+
+test('quantity conflict refreshes, keeps the draft and waits for review before writing again', async () => {
+  let version = 1;
+  const f = await fixture(id => {
+    const value = medicine(id);
+    Object.assign(value.batches[0], {version,quantity:version===1 ? 1 : 8});
+    return value;
+  });
+  prepare(f.page, 'quantity');
+  f.holdWrites();
+  const pending = f.page.onSaveQuantityPanel();
+  await tick();
+  version = 2;
+  f.replyWrite(0,409);
+  await pending;
+  assert.match(f.page.data.quantityChange,/8/);
+  assert.equal(f.page.data.quantityPanelInput,'2');
+  await f.page.onSaveQuantityPanel();
+  assert.equal(f.writes.length,1);
 });

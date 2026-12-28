@@ -195,31 +195,67 @@ class _MedicineDetailApiPageState extends State<MedicineDetailApiPage> {
 
   Future<void> _editQuantity(MedicineRecord medicine, BatchRecord batch) async {
     if (submitting) return;
-    final result = await showAppSheet<_BatchDraft>(
-      context,
-      title: '修改库存批次',
-      builder: (_) => _BatchDraftForm(batch: batch),
-    );
-    if (result == null || !mounted) return;
-    setState(() => submitting = true);
+    final repository = widget.repository;
+    bool current() =>
+        mounted &&
+        widget.repository == repository &&
+        widget.medicineId == medicine.id;
+    _BatchDraft? draft;
     try {
-      await widget.repository.updateBatch(
-        medicine.id,
-        batch.copyWith(
-          quantity: result.quantity,
-          unit: result.unit,
-          clearConversion: result.unit != batch.unit,
-          expiryValue: result.expiry,
-          expiryPrecision: result.precision,
-          lotNumber: result.lotNumber,
-          clearLotNumber: result.lotNumber == null,
-          storageLocation: result.storageLocation,
-          clearStorageLocation: result.storageLocation == null,
-        ),
-      );
-      _reload();
+      while (current()) {
+        if (!mounted) return;
+        if (submitting) setState(() => submitting = false);
+        final result = await showAppSheet<_BatchDraft>(
+          context,
+          title: draft == null ? '修改库存批次' : '库存已更新，请核对后再保存',
+          builder: (_) => _BatchDraftForm(batch: batch, draft: draft),
+        );
+        if (result == null || !current()) return;
+        setState(() => submitting = true);
+        try {
+          await repository.updateBatch(
+            medicine.id,
+            batch.copyWith(
+              quantity: result.quantity,
+              unit: result.unit,
+              clearConversion: result.unit != batch.unit,
+              expiryValue: result.expiry,
+              expiryPrecision: result.precision,
+              lotNumber: result.lotNumber,
+              clearLotNumber: result.lotNumber == null,
+              storageLocation: result.storageLocation,
+              clearStorageLocation: result.storageLocation == null,
+            ),
+          );
+          if (current()) _reload();
+          return;
+        } on ApiException catch (error) {
+          if (error.statusCode != 409 || !current()) rethrow;
+          final latest = await repository.getMedicine(
+            medicine.id,
+            isCurrent: current,
+          );
+          if (!current()) return;
+          if (repository.isOffline) rethrow;
+          setState(() {
+            medicineFuture = Future.value(latest);
+          });
+          final next = activeInventoryBatches(latest)
+              .where((b) => b.id == batch.id)
+              .firstOrNull;
+          if (next == null ||
+              latest.isArchived ||
+              next.version == batch.version) {
+            _error(error);
+            return;
+          }
+          // 仅恢复本次改动，不把旧位置、批号和日期覆盖到家人的新记录。
+          draft = result.afterConflict(batch, next);
+          batch = next;
+        }
+      }
     } catch (error) {
-      if (mounted) _error(error);
+      if (current()) _error(error);
     } finally {
       if (mounted) setState(() => submitting = false);
     }
@@ -1078,6 +1114,26 @@ class _BatchDraft {
   final String? lotNumber;
   final String? storageLocation;
 
+  _BatchDraft afterConflict(BatchRecord previous, BatchRecord latest) {
+    final sameUnit = previous.unit == latest.unit;
+    final changedDate =
+        expiry != previous.expiryValue || precision != previous.expiryPrecision;
+    return _BatchDraft(
+      quantity: !sameUnit
+          ? null
+          : quantity == previous.quantity && unit == previous.unit
+          ? latest.quantity
+          : quantity,
+      unit: sameUnit ? unit : latest.unit,
+      expiry: changedDate ? expiry : latest.expiryValue,
+      precision: changedDate ? precision : latest.expiryPrecision,
+      lotNumber: lotNumber == previous.lotNumber ? latest.lotNumber : lotNumber,
+      storageLocation: storageLocation == previous.storageLocation
+          ? latest.storageLocation
+          : storageLocation,
+    );
+  }
+
   Map<String, Object?> toPayload() => {
     'quantity': quantity,
     'unit': unit,
@@ -1089,27 +1145,40 @@ class _BatchDraft {
 }
 
 class _BatchDraftForm extends StatefulWidget {
-  const _BatchDraftForm({this.batch});
+  const _BatchDraftForm({this.batch, this.draft});
+  final _BatchDraft? draft;
   final BatchRecord? batch;
   @override
   State<_BatchDraftForm> createState() => _BatchDraftFormState();
 }
 
 class _BatchDraftFormState extends State<_BatchDraftForm> {
+  late final initialQuantity = widget.draft == null
+      ? widget.batch?.quantity
+      : widget.draft!.quantity;
   late final quantity = TextEditingController(
-    text: widget.batch?.quantity == null
-        ? ''
-        : quantityText(widget.batch!.quantity),
+    text: initialQuantity == null ? '' : quantityText(initialQuantity),
   );
   late final expiry = TextEditingController(
-    text: widget.batch?.expiryValue ?? '',
+    text: widget.draft?.expiry ?? widget.batch?.expiryValue ?? '',
   );
-  late final lot = TextEditingController(text: widget.batch?.lotNumber ?? '');
+  late final lot = TextEditingController(
+    text:
+        (widget.draft == null
+            ? widget.batch?.lotNumber
+            : widget.draft!.lotNumber) ??
+        '',
+  );
   late final location = TextEditingController(
-    text: widget.batch?.storageLocation ?? '',
+    text:
+        (widget.draft == null
+            ? widget.batch?.storageLocation
+            : widget.draft!.storageLocation) ??
+        '',
   );
-  late String unit = widget.batch?.unit ?? 'box';
-  late String precision = widget.batch?.expiryPrecision == 'month'
+  late String unit = widget.draft?.unit ?? widget.batch?.unit ?? 'box';
+  late String precision =
+      (widget.draft?.precision ?? widget.batch?.expiryPrecision) == 'month'
       ? 'month'
       : 'day';
   Future<void> _invalid(String message) => showDialog<void>(
