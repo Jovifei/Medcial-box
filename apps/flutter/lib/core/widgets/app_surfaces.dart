@@ -195,7 +195,12 @@ Future<T?> showAppSheet<T>(
               ),
             ),
             const SizedBox(height: 16),
-            Text(title, style: AppType.title3),
+            Text(
+              title,
+              style: AppType.title3.copyWith(
+                color: CupertinoColors.label.resolveFrom(context),
+              ),
+            ),
             const SizedBox(height: 16),
             builder(context),
           ],

@@ -184,6 +184,7 @@ class MedicineDateField extends StatelessWidget {
       child: Text(
         key: valueKey,
         controller.text.isEmpty ? '选择年月日' : displayExpiryDate(controller.text),
+        style: TextStyle(color: CupertinoColors.label.resolveFrom(context)),
       ),
     ),
   );

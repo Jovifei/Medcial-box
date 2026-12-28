@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:home_medicine_flutter/core/theme/app_theme.dart';
 import 'package:home_medicine_flutter/data/api_client.dart';
 import 'package:home_medicine_flutter/data/api_medicine_repository.dart';
 import 'package:home_medicine_flutter/data/api_workflow_repository.dart';
@@ -11,7 +12,7 @@ import 'package:home_medicine_flutter/features/medicine/medicine_detail_api_page
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-Future<List<http.Request>> open(WidgetTester tester, {bool conflict = false}) async {
+Future<List<http.Request>> open(WidgetTester tester, {bool conflict = false, ThemeData? theme}) async {
   final requests = <http.Request>[];
   final medicine = {'id':'medicine','name':'合成测试药品','version':3,
     'batches':[{'id':'batch','quantity':2,'unit':'tube','lotNumber':'OLD',
@@ -34,7 +35,7 @@ Future<List<http.Request>> open(WidgetTester tester, {bool conflict = false}) as
       return http.Response(jsonEncode(data),200,headers:{'content-type':'application/json'});
     }));
   final repo = ApiMedicineRepository(api:api,localStore:MemoryInventoryLocalStore());
-  await tester.pumpWidget(MaterialApp(locale:const Locale('zh','CN'),
+  await tester.pumpWidget(MaterialApp(theme: theme, locale:const Locale('zh','CN'),
     supportedLocales:const [Locale('zh','CN')],localizationsDelegates:GlobalMaterialLocalizations.delegates,
     home:MedicineDetailApiPage(repository:repo,workflow:ApiWorkflowRepository(api:api),medicineId:'medicine')));
   await tester.pumpAndSettle();
@@ -92,6 +93,28 @@ void main() {
     expect(requests.where((r) => r.method == 'PUT'), hasLength(1));
     expect(tester.takeException(), isNull);
   });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('批次标题和有效期在 $brightness 下保持清晰', (tester) async {
+      tester.platformDispatcher.platformBrightnessTestValue = brightness;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      await open(tester, theme: appTheme(brightness: brightness));
+      await tap(tester, '修改库存批次');
+      for (final label in ['修改库存批次', '2027年12月31日']) {
+        final text = find.text(label).last;
+        final rich = tester.widget<RichText>(
+          find.descendant(of: text, matching: find.byType(RichText)),
+        );
+        final background = CupertinoColors.secondarySystemBackground
+            .resolveFrom(tester.element(text));
+        final ink = Color.alphaBlend(rich.text.style!.color!, background);
+        final ratio = (ink.computeLuminance() + .05) /
+            (background.computeLuminance() + .05);
+        expect(ratio < 1 ? 1 / ratio : ratio, greaterThanOrEqualTo(4.5),
+            reason: label);
+      }
+    });
+  }
 
   testWidgets('冲突重读同批次，草稿待确认且保留家人修改的位置', (tester) async {
     final requests = await open(tester, conflict:true);
