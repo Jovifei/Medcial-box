@@ -80,6 +80,24 @@ const tick = async () => { for (let i = 0; i < 100; i++) await Promise.resolve()
 const callback = invoke => new Promise((resolve, reject) => invoke({ success: resolve, fail: reject }));
 function assertNoOriginals(h) { assert.deepEqual(h.counts, {}); }
 
+test('offline devices return only the current synthetic session and forbid writes', () => {
+  const synthetic = { module: { exports: {} } };
+  vm.runInNewContext(mockText, synthetic);
+  const backend = synthetic.module.exports.createMock();
+  const url = 'http://127.0.0.1:43187/api/v1/auth/devices';
+  assert.equal(backend.dispatch({ url }).statusCode, 401);
+  const header = { authorization: 'Bearer qa-token-A' };
+  const reply = backend.dispatch({ url, header });
+  assert.equal(reply.statusCode, 200);
+  assert.equal(reply.data.devices.length, 1);
+  const [device] = reply.data.devices;
+  assert.equal(device.id, 'qa-session-A');
+  assert.equal(device.isCurrent, true);
+  assert.equal(device.clientKind, 'miniprogram');
+  assert.throws(() => backend.dispatch({ url, header, method: 'POST' }), /route denied/);
+  assert.throws(() => backend.dispatch({ url: url + '/qa-session-A/revoke', header, method: 'POST' }), /route denied/);
+});
+
 test('reviewed QA backend enforces WeChat-supported POST stock routes and stable photo ACK replay', () => {
   const synthetic = { module: { exports: {} } };
   vm.runInNewContext(mockText, synthetic);
@@ -429,6 +447,15 @@ test('isolated dual UI: find both locations, compare a quantity change, save to 
   assert.match(home.data.items[0].otherExpiry, /卧室抽屉.*过期/);
   home.onClearSearch();
   assert.deepEqual(counts(home), counts(pending));
+  const mine = page('mine');
+  await mine.refresh();
+  assert.equal(mine.data.devicesError, '');
+  assert.equal(mine.data.devices.length, 1);
+  assert.equal(mine.data.devices[0].isCurrent, true);
+  await pending.refresh();
+  pending.onHandle(event({ action: 'stocktake' }));
+  assert.equal(h.uiCalls.at(-1).name, 'navigateTo');
+  assert.equal(h.uiCalls.at(-1).options.url, '/pages/stocktake/stocktake');
   const stocktake = page('stocktake');
   await stocktake.refresh();
   assert.equal(stocktake.data.items.length, 2);

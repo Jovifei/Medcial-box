@@ -115,9 +115,10 @@ version and error. Do not weaken the gate or use production AppID as a workaroun
 5. Test synthetic B through logout → console `getApp().qa.setActor('B')` → login again
 6. Inspect `getApp().qa.summary()` for exact source, actor, held operations and synthetic paths
 
-The scope is login, cabinet list, medicine create/edit/detail and synthetic photo draft/
-recognition/upload/cover flow. Other product routes may fail closed because this is not a
-full backend implementation. All generated JS/wxml content remains available for review.
+The fixture covers login, inventory search, medicine create/edit/detail, synthetic photos,
+attention, current stocktake and the My page. The authenticated GET /api/v1/auth/devices
+returns only the current synthetic mini-program session. Device mutations and unimplemented
+routes stop the fixture. All generated JS/WXML content remains available for review.
 
 ## Deterministic faults/interruption
 

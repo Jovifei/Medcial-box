@@ -10,6 +10,7 @@ const routes = [
   ['PUT', /^\/api\/v1\/medicines\/qa-medicine-1\/batches\/qa-batch-[12]$/],
   ['POST', /^\/api\/v1\/auth\/(wechat|logout)$/],
   ['GET', /^\/api\/v1\/auth\/me$/],
+  ['GET', /^\/api\/v1\/auth\/devices$/],
   ['GET', /^\/api\/v1\/families\/current$/],
   ['GET', /^\/api\/v1\/medicines$/], ['POST', /^\/api\/v1\/medicines$/],
   ['GET', /^\/api\/v1\/medicines\/qa-medicine-\d+$/],
@@ -79,6 +80,10 @@ function createMock() {
     if (header.authorization !== 'Bearer qa-token-' + actor) return fail('UNAUTHORIZED', 401);
     const family = { id: 'qa-family-' + actor, name: 'QA 合成家庭 ' + actor, role: 'owner' };
     if (path === '/api/v1/auth/me') return ok({ user: { id: 'qa-user-' + actor, nickname: 'QA ' + actor, hasFamily: true }, family });
+    if (path === '/api/v1/auth/devices') return ok({ devices: [{
+      id: 'qa-session-' + actor, clientKind: 'miniprogram', createdAt: time,
+      expiresAt: '2099-01-01T00:00:00Z', isCurrent: true,
+    }] });
     if (path === '/api/v1/auth/logout') return ok({ revoked: true });
     if (path === '/api/v1/families/current') return ok({ family: { ...family, members: [{ id: 'qa-user-' + actor, displayName: 'QA ' + actor, isSelf: true, role: 'owner', joinedAt: time }] } });
     if (path === '/api/v1/recognitions/medicine') {
