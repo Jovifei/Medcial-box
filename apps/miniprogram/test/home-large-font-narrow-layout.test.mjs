@@ -11,6 +11,8 @@ test("home keeps date-like values on one line instead of per-character wrapping"
   const css = read("pages/index/index.wxss");
   const rule = css.match(/\.summary-primary, \.expiry-line\s*\{([^}]+)\}/);
   assert.ok(rule, "expiry summary rule must exist");
+  assert.match(css, /\.expiry-date\s*\{[^}]*white-space:\s*nowrap/);
+  assert.match(read("pages/index/index.wxml"), /<text class="expiry-date">{{line\.date}}<\/text>{{line\.suffix}}/);
   // 日期“2026-05-12”等数字串不得逐字断行：不允许 anywhere/break-all 语义。
   assert.doesNotMatch(rule[1], /overflow-wrap:\s*(anywhere|break-all)/);
   assert.doesNotMatch(rule[1], /word-break:\s*break-all/);

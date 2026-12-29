@@ -1,5 +1,9 @@
 import 'package:flutter/cupertino.dart'
-    show CupertinoIcons, CupertinoColors, CupertinoButton;
+    show
+        CupertinoIcons,
+        CupertinoColors,
+        CupertinoButton,
+        CupertinoNavigationBarBackButton;
 
 import '../../core/widgets/health_ui.dart';
 import '../../core/theme/app_colors.dart';
@@ -254,10 +258,10 @@ class _PendingPageState extends State<PendingPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: appleAppBar(
-      widget.restockOnly ? '补货清单' : '待处理事项',
+      widget.restockOnly ? '补货清单' : '关注',
       leading: widget.onBack == null
           ? null
-          : BackButton(onPressed: widget.onBack),
+          : CupertinoNavigationBarBackButton(onPressed: widget.onBack),
     ),
     body: AnimatedBuilder(
       animation: widget.services.medicines!,
@@ -366,6 +370,7 @@ class _PendingPageState extends State<PendingPage> {
               onDelete: _deleteRestock,
             ),
             if (!widget.restockOnly) ...[
+              const SizedBox(height: 12),
               AppCard(
                 child: ExpansionTile(
                   tilePadding: EdgeInsets.zero,

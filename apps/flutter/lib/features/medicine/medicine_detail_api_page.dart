@@ -1245,6 +1245,28 @@ class _BatchDraftFormState extends State<_BatchDraftForm> {
       (widget.draft?.precision ?? widget.batch?.expiryPrecision) == 'month'
       ? 'month'
       : 'day';
+  // 月份没有具体的日。来回切换只恢复同一月份内明确选过的日期。
+  String _knownDay = '';
+  String _knownMonth = '';
+
+  void _changePrecision(String? next) {
+    if (next == null || next == precision) return;
+    setState(() {
+      final value = expiry.text;
+      if (next == 'month') {
+        if (_validExpiry(value, 'day')) {
+          _knownDay = value;
+          _knownMonth = value.substring(0, 7);
+        }
+        expiry.text = _knownMonth;
+      } else {
+        _knownMonth = value;
+        expiry.text = _knownDay.startsWith('$value-') ? _knownDay : '';
+      }
+      precision = next;
+    });
+  }
+
   Future<void> _invalid(String message) => showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
@@ -1316,21 +1338,23 @@ class _BatchDraftFormState extends State<_BatchDraftForm> {
         precision: precision,
         onChanged: () => setState(() {}),
       ),
-      SegmentedButton<String>(
-        segments: const [
-          ButtonSegment(value: 'day', label: Text('精确到日')),
-          ButtonSegment(value: 'month', label: Text('精确到月')),
-        ],
-        selected: {precision},
-        onSelectionChanged: (v) => setState(() {
-          precision = v.first;
-          if (expiry.text.isNotEmpty) {
-            expiry.text = formatExpiryDate(
-              expiryDateForPicker(expiry.text),
-              precision: precision,
-            );
-          }
-        }),
+      const SizedBox(height: 6),
+      SizedBox(
+        width: double.infinity,
+        child: CupertinoSlidingSegmentedControl<String>(
+          groupValue: precision,
+          onValueChanged: _changePrecision,
+          children: const {
+            'day': Padding(
+              padding: EdgeInsets.symmetric(vertical: 10),
+              child: Text('精确到日'),
+            ),
+            'month': Padding(
+              padding: EdgeInsets.symmetric(vertical: 10),
+              child: Text('精确到月'),
+            ),
+          },
+        ),
       ),
       const SizedBox(height: 10),
       _pair(

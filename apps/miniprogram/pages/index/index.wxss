@@ -86,6 +86,9 @@
 .place-row { display: flex; flex-wrap: wrap; gap: 3px 8px; padding: 10px 0; border-top: 1rpx solid var(--med-line); font-size: 13px; overflow-wrap: anywhere; }
 .place-row > text { flex: 1 1 5em; font-weight: 600; }
 .place-row > view { flex: 2 1 12em; color: var(--med-secondary); text-align: right; }
+.place-batch { display: flex; flex-wrap: wrap; justify-content: flex-end; column-gap: 8px; line-height: 1.5; }
+.place-batch + .place-batch { margin-top: 4px; }
+.place-batch .expiry-date { font-variant-numeric: tabular-nums; }
 .tag-row, .medicine-status-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
 .medicine-tag, .status-pill { font-size: 12px; color: var(--med-secondary); border-radius: 6px; background: var(--med-inset); padding: 2px 6px; overflow-wrap: anywhere; }
 .stock-warning.unknown { color: var(--med-warning); font-size: 12px; font-weight: 600; margin-top: 4px; }
@@ -97,4 +100,5 @@
   .place-toggle { justify-self: start; }
   .place-table { margin-left: 0; }
   .place-row > view { text-align: left; }
+  .place-batch { justify-content: flex-start; }
 }

@@ -147,6 +147,41 @@ void main() {
     expect(find.byKey(const Key('batch-quantity')),findsNothing);
   });
 
+  testWidgets('日月来回切换后仍保存原来选择的日', (tester) async {
+    final requests = await open(tester);
+    await tap(tester, '修改库存批次');
+    await tap(tester, '精确到月');
+    expect(find.text('2027年12月'), findsOneWidget);
+    await tap(tester, '精确到日');
+    expect(find.text('2027年12月31日'), findsWidgets);
+    expect(requests.where((r) => r.method != 'GET'), isEmpty);
+    await tap(tester, '保存修改');
+    final write = requests.singleWhere((r) => r.method == 'PUT');
+    expect(jsonDecode(write.body)['expiry'], {'value': '2027-12-31', 'precision': 'day'});
+  });
+
+  testWidgets('月份变动后切到日不补一号，改回月份保留已选月', (tester) async {
+    final requests = await open(tester);
+    await tap(tester, '修改库存批次');
+    await tap(tester, '精确到月');
+    await tap(tester, '2027年12月');
+    tester.widget<CupertinoDatePicker>(find.byType(CupertinoDatePicker))
+        .onDateTimeChanged(DateTime(2028, 2, 29));
+    await tester.pump();
+    await tap(tester, '确定');
+    await tap(tester, '精确到日');
+    expect(find.text('选择年月日'), findsOneWidget);
+    await tap(tester, '保存修改');
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(requests.where((r) => r.method != 'GET'), isEmpty);
+    await tap(tester, '知道了');
+    await tap(tester, '精确到月');
+    expect(find.text('2028年2月'), findsOneWidget);
+    await tap(tester, '保存修改');
+    final write = requests.singleWhere((r) => r.method == 'PUT');
+    expect(jsonDecode(write.body)['expiry'], {'value': '2028-02', 'precision': 'month'});
+  });
+
   testWidgets('edit batch uses Chinese wheel and updates same batch', (tester) async {
     final requests = await open(tester);
     await tap(tester,'修改库存批次');

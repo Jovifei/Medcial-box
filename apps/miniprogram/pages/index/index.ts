@@ -49,7 +49,7 @@ interface CabinetItem {
   coverPhotoPath: string;
   /** 存放位置摘要（去重后最多两处，多余合并为「等 N 处」；无则空串）。 */
   locationText: string;
-  locations: Array<{ place: string; label: string; quantity: string; lines: Array<{ id: string; text: string }>;
+  locations: Array<{ place: string; label: string; quantity: string; lines: Array<{ id: string; text: string; date: string; suffix: string }>;
     summary: ReturnType<typeof batchSummary> }>;
   otherExpiry: string;
   risks: Risk[];
@@ -175,9 +175,8 @@ function toCabinetItem(medicine: MedicationSummary): CabinetItem {
     const summary = batchSummary(medicine, batches);
     const lines = batches.map(batch => {
       const part = batches.length === 1 ? summary : batchSummary(medicine, [batch]);
-      const text = [stockQuantity([batch]), part.state === "ok" ? "" : part.stateLabel,
-        part.expiryDate + part.expirySuffix].filter(Boolean).join(" · ");
-      return { id: batch.id, text };
+      const text = [stockQuantity([batch]), part.state === "ok" ? "" : part.stateLabel].filter(Boolean).join(" · ");
+      return { id: batch.id, text, date: part.expiryDate, suffix: part.expirySuffix };
     });
     return { place, label: place || "位置未填", quantity: stockQuantity(batches), summary, lines };
   });

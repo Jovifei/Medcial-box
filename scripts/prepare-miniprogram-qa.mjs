@@ -214,6 +214,8 @@ const reviewedSourceTrees = new Set([
   '85ccbe931c4084e309cfe3a7bd846b29c06b1a0b',
   // MEDBOX-20261229-02: shorter release summary and long labels. Same APIs and handlers.
   'b99d49d003fe07a3430bbaff7219267e2e500af3',
+  // MEDBOX-20261229-03: render each location date as a unit, with the same handlers and APIs.
+  '6630076b1e781f99e3087f4adab647ab3c7bcc24',
 ]);
 const reviewedComponents = new Map([
   ['business-nav', 'components/business-nav/business-nav'],

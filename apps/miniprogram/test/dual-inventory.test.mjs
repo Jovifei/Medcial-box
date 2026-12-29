@@ -178,7 +178,8 @@ test("location search scopes date, risk and filter counts but shows the other ex
   assert.equal(row.attentionLabel,"");
   assert.match(row.otherExpiry,/卧室.*过期/);
   assert.equal(row.locations[0].place,"客厅");
-  assert.match(row.locations[1].lines[0].text,/1盒.*已过期.*2026-01-01/);
+  assert.match(row.locations[1].lines[0].text,/1盒.*已过期/);
+  assert.equal(row.locations[1].lines[0].date,"2026-01-01");
   assert.equal(home.data.riskCounts[0].count,0);
   assert.equal(home.data.expiringCount + home.data.expiredCount,0);
   home.onSelectFilter(event({kind:"expired"}));
@@ -204,11 +205,35 @@ test("same place separates expiry by batch and does not borrow a date for an unk
   assert.equal(row.displayQuantity,"此处 6盒");
   assert.equal(row.displayPlace,"卧室");
   assert.equal(row.expiryPlace,"");
-  assert.match(row.locations[0].lines[0].text,/2盒.*已过期.*2026-01-01/);
-  assert.equal(row.locations[0].lines[1].text,"4盒 · 2028-12-01");
+  assert.match(row.locations[0].lines[0].text,/2盒.*已过期/);
+  assert.equal(row.locations[0].lines[0].date,"2026-01-01");
+  assert.equal(row.locations[0].lines[1].text,"4盒");
+  assert.equal(row.locations[0].lines[1].date,"2028-12-01");
+  assert.equal(row.locations[1].lines[0].date,"");
+  assert.match(row.locations[1].lines[0].text,/有效期未知/);
   home.onSearchInput({detail:{value:"玄关"}});
   assert.equal(home.data.items[0].expiryText,"有效期未知");
   assert.equal(home.data.items[0].expiryDate,"");
+});
+
+test("location dates keep package month and opened precedence on their own batch", async () => {
+  const month = { ...batch("month", "书房长位置名抽屉", 2, "ok"),
+    expiry: { precision: "month", value: "2028-02" },
+    managementExpiryDate: "2028-02-29", managementExpirySource: "package" };
+  const opened = { ...batch("opened", "书房长位置名抽屉", 1, "expired"),
+    managementExpiryDate: "2026-01-20", managementExpirySource: "opened" };
+  const item = { ...medicine, batches: [month, opened, batch("third", "门口", 2, "ok")] };
+  const home = mount("index", { listMedicines: async () => ({ medicines: [item] }) });
+  await home.refresh();
+  home.onToggleLocations(event({ id: "multi" }));
+  const [a, b] = home.data.items[0].locations[0].lines;
+  assert.equal(a.id, "month");
+  assert.equal(a.date, "2028-02");
+  assert.equal(a.suffix, "（按包装月份）");
+  assert.equal(b.id, "opened");
+  assert.equal(b.date, "2026-01-20");
+  assert.equal(b.suffix, "（开封期优先）");
+  assert.match(b.text, /已过期/);
 });
 
 test("multi-place total includes the unlabelled stock and identifies its earlier date", async () => {

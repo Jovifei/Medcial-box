@@ -128,7 +128,12 @@
     <view class="place-table" wx:if="{{item.expanded}}">
       <view class="place-row" wx:for="{{item.locations}}" wx:for-item="loc" wx:key="place">
         <text>{{loc.label}}</text>
-        <view><view wx:for="{{loc.lines}}" wx:for-item="line" wx:key="id">{{line.text}}</view></view>
+        <view>
+          <view class="place-batch" wx:for="{{loc.lines}}" wx:for-item="line" wx:key="id">
+            <text>{{line.text}}</text>
+            <text wx:if="{{line.date}}"><text class="expiry-date">{{line.date}}</text>{{line.suffix}}</text>
+          </view>
+        </view>
       </view>
     </view>
     <view class="tag-row" wx:if="{{item.displayTags.length > 0}}">

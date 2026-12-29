@@ -1,7 +1,10 @@
 import 'dart:convert';
 
 import 'package:flutter/cupertino.dart'
-    show CupertinoNavigationBarBackButton, CupertinoTabBar;
+    show
+        CupertinoNavigationBar,
+        CupertinoNavigationBarBackButton,
+        CupertinoTabBar;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:home_medicine_flutter/app.dart';
@@ -175,10 +178,14 @@ void main() {
             .currentIndex,
         1,
       );
-      expect(find.text('待处理事项'), findsOneWidget);
+      final heading = find.descendant(
+        of: find.byType(CupertinoNavigationBar),
+        matching: find.text('关注'),
+      );
+      expect(heading, findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('待处理事项'), findsNothing);
+      expect(heading, findsNothing);
       expect(
         find.descendant(
           of: find.byKey(const Key('cabinet-family')),
@@ -319,7 +326,7 @@ void main() {
     await tester.tap(find.text('提醒事项 1 种'));
     await tester.pumpAndSettle();
     pending.clear();
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byType(CupertinoNavigationBarBackButton));
     await tester.pumpAndSettle();
     expect(find.text('提醒事项 1 种'), findsNothing);
   });

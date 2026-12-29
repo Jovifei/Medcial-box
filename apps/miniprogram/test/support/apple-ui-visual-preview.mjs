@@ -119,6 +119,14 @@ const pending = make('pages/pending/pending');
 await pending.refresh();
 home.setData({ loading: false, attentionMedicineCount: pending.data.medicineCount });
 const collapsed = structuredClone(home.data);
+// Expanded view stresses long Chinese locations, an expired lot and a date of unknown precision.
+const expanded = structuredClone(demo);
+expanded.batches[0].storageLocation = '卧室床头柜右侧第二层';
+expanded.batches[0].expiryState = { state: 'expired' };
+expanded.batches[0].expiry.value = '2025-01-15';
+expanded.batches[1].expiry = { value: null, precision: 'unknown' };
+expanded.batches[1].expiryState = { state: 'unknown' };
+home.applyMedicines([expanded], '我们的小家');
 home.onToggleLocations({ currentTarget: { dataset: { id: demo.id } } });
 const mine = make('pages/mine/mine');
 mine.setData({ familyName: '我们的小家', loading: false, roleLabel: '管理员' });
