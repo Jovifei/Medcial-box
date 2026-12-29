@@ -250,6 +250,7 @@ interface IndexPageData {
   lowStockCount: number;
   missingInfoCount: number;
   keyword: string;
+  searchRevision: number;
   filterKind: CabinetFilter;
   filterLabel: string;
   filterSummary: string;
@@ -293,6 +294,7 @@ Page({
     lowStockCount: 0,
     missingInfoCount: 0,
     keyword: "",
+    searchRevision: 0,
     filterKind: "all" as CabinetFilter,
     filterLabel: "全部",
     filterSummary: "全部",
@@ -691,7 +693,7 @@ Page({
   },
   onViewSaved(): void { if (this.data.highlightedId) wx.navigateTo({ url: `/pages/medicine-detail/medicine-detail?id=${this.data.highlightedId}` }); },
   onClearSearch(): void {
-    this.setData({ keyword: "" });
+    this.setData({ keyword: "", searchRevision: this.data.searchRevision + 1 });
     this.applyFilter();
   },
 
@@ -704,13 +706,16 @@ Page({
 
   /** 空结果的一次恢复动作；普通“重置筛选”仍保留用户输入的搜索词。 */
   onResetSearch(): void {
-    this.setData({ keyword: "" });
+    this.setData({ keyword: "", searchRevision: this.data.searchRevision + 1 });
     this.onClearFilters();
   },
 
   onCloseFilterPanel(): void { this.setData({ filterPanel: "" }); },
 
-  onSearchInput(event: { detail: { value: string } }): void {
+  onSearchInput(event: { detail: { value: string }; currentTarget?: { dataset: { revision?: number } } }): void {
+    // 仅显式清空时换掉输入框，忽略上一轮输入框迟到的事件。
+    const revision = event.currentTarget?.dataset.revision;
+    if (revision !== undefined && Number(revision) !== this.data.searchRevision) return;
     this.setData({ keyword: event.detail.value });
     this.applyFilter();
   },

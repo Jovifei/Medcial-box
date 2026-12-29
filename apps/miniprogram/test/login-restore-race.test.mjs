@@ -17,12 +17,13 @@ class ApiError extends Error {
   }
 }
 
-function fixture() {
+function fixture(apiBase = "https://example.invalid") {
   const restore = deferred();
   const login = deferred();
   const routes = [];
   const { definition } = loadPage("pages/login/login.ts", {
     modules: {
+      "../../services/config": { API_BASE: apiBase },
       "../../services/api": {
         api: { getAuthMe: async () => ({ family: null }) },
         ApiError,
@@ -101,4 +102,31 @@ test("a service outage during interactive sign-in does not expose the server res
   await login;
   assert.equal(f.page.data.errorMessage, "药箱服务暂不可用，请稍后再试。");
   assert.deepEqual(f.routes, []);
+});
+
+test("USB 预览登录和恢复失败时指向现有调试入口，不自动开启调试", async () => {
+  for (const phase of ["restore", "login"]) {
+    const f = fixture("http://127.0.0.1:1400");
+    const active = phase === "restore" ? f.page.restoreSession() : f.page.onLogin();
+    f[phase].reject(new ApiError("NETWORK_ERROR", 0));
+    await active;
+    assert.match(f.page.data.errorMessage, /USB/);
+    assert.match(f.page.data.errorMessage, /我的.*版本与更新.*5 次.*当前版本.*重扫/);
+    assert.doesNotMatch(f.page.data.errorMessage, /synthetic|127\.0\.0\.1|1400/);
+    assert.deepEqual(f.routes, []);
+  }
+});
+
+test("非本机地址及服务器已响应的错误不提示开启调试", async () => {
+  for (const [base, code, status, message] of [
+    ["https://127.0.0.1.example.invalid", "NETWORK_ERROR", 0, "连接失败，请检查网络后重试。"],
+    ["http://127.0.0.1:1400", "REQUEST_FAILED", 502, "药箱服务暂不可用，请稍后再试。"],
+    ["http://127.0.0.1:1400", "UNAUTHENTICATED", 401, "登录已过期，请重新登录。"],
+  ]) {
+    const f = fixture(base);
+    const active = f.page.restoreSession();
+    f.restore.reject(new ApiError(code, status));
+    await active;
+    assert.equal(f.page.data.errorMessage, message);
+  }
 });

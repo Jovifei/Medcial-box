@@ -222,6 +222,8 @@ const reviewedSourceTrees = new Set([
   'bd8c54b20b60ae76711d1647c6743b62d7f0136b',
   // MEDBOX-20261229-07: separate session, network and server errors on login.
   'c1b4e3b6fb32ecf0db81fb754f679e3c25328988',
+  // MEDBOX-20261229-09: native search edits, explicit reset and loopback sign-in guidance only.
+  '1cbe7eee0163d6b8662af119b21c90ce4f719286',
 ]);
 const reviewedComponents = new Map([
   ['business-nav', 'components/business-nav/business-nav'],

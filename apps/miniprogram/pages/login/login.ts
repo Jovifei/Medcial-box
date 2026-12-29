@@ -1,4 +1,5 @@
 import { api, ApiError, readToken } from "../../services/api";
+import { API_BASE } from "../../services/config";
 import { ensureLoggedIn, loginWithWechat } from "../../services/auth";
 
 interface LoginPageData {
@@ -11,7 +12,12 @@ function loginFailure(error: unknown, phase: "restore" | "login"): string {
     if (error.statusCode === 401 && phase === "restore") return "登录已过期，请重新登录。";
     if (error.statusCode >= 500) return "药箱服务暂不可用，请稍后再试。";
     if (error.statusCode === 429) return "操作频繁，请稍后再试。";
-    if (error.code === "NETWORK_ERROR") return "连接失败，请检查网络后重试。";
+    if (error.code === "NETWORK_ERROR") {
+      if (/^http:\/\/127\.0\.0\.1:\d+$/.test(API_BASE)) {
+        return "本机预览未连接。请检查 USB 和试用服务。如未开启调试，在「我的 → 版本与更新」连点 5 次「当前版本」，再重扫预览码。";
+      }
+      return "连接失败，请检查网络后重试。";
+    }
   }
   return phase === "restore" ? "未能恢复登录，请重新登录。" : "微信登录未完成，请重试。";
 }

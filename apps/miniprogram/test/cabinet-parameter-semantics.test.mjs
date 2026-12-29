@@ -284,3 +284,39 @@ test('clearing keyword and resetting filters remain independent after combined f
   assert.deepEqual([...page.data.selectedPurposes], []);
   assert.deepEqual(ids(page), ['a', 'c']);
 });
+
+test('快速连续输入只读原生搜索框，旧的渲染和清空前的迟到输入不能覆盖新值', () => {
+  const markup = fs.readFileSync(new URL('../pages/index/index.wxml', import.meta.url), 'utf8');
+  const input = markup.match(/<input\b[^>]*bindinput="onSearchInput"[^>]*>/)?.[0];
+  assert.ok(input);
+  assert.doesNotMatch(input, /\bvalue=/);
+  assert.match(input, /wx:key="\*this"/);
+  assert.match(input, /wx:for="{{\[searchRevision\]}}"/);
+  assert.match(input, /data-revision="{{item}}"/);
+
+  const page = pageFor([medicine('a', [batch('a', { storageLocation: '客厅 12345678' })]),
+    medicine('b', [batch('b', { storageLocation: '卧室 12568' })])]);
+  const revision = page.data.searchRevision;
+  const enter = (value, rev = revision) => page.onSearchInput({
+    currentTarget: { dataset: { revision: rev } }, detail: { value },
+  });
+  for (let i = 1; i <= 8; i++) enter('12345678'.slice(0, i));
+  assert.equal(page.data.keyword, '12345678');
+  assert.deepEqual(ids(page), ['a']);
+  page.onClearFilters();
+  assert.equal(page.data.searchRevision, revision);
+  assert.equal(page.data.keyword, '12345678');
+  page.onClearSearch();
+  assert.notEqual(page.data.searchRevision, revision);
+  enter('123');
+  assert.equal(page.data.keyword, '');
+  assert.deepEqual(ids(page).sort(), ['a', 'b']);
+  const next = page.data.searchRevision;
+  enter('12568', next);
+  assert.deepEqual(ids(page), ['b']);
+  page.onResetSearch();
+  assert.notEqual(page.data.searchRevision, next);
+  enter('12568', next);
+  assert.equal(page.data.keyword, '');
+  assert.deepEqual(ids(page).sort(), ['a', 'b']);
+});
