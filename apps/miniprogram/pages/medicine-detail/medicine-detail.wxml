@@ -236,21 +236,21 @@
   <view class="detail-actions-spacer"></view>
 </view>
 
-<view class="quantity-mask" style="bottom: {{quantityKeyboardHeight}}px" wx:if="{{quantityPanelId}}" bindtap="onTapQuantityMask">
-  <view class="quantity-sheet" catchtap="noop" aria-role="dialog" aria-label="修改这份库存的余量">
-    <view class="section-title">修改这份库存的余量</view>
+<view class="quantity-mask{{quantityKeyboardHeight ? ' keyboard-open' : ''}}" style="bottom: {{quantityKeyboardHeight}}px" wx:if="{{quantityPanelId}}" bindtap="onTapQuantityMask">
+  <view class="quantity-sheet" catchtap="noop" aria-role="dialog" aria-label="修改批次余量">
+    <view class="section-title">修改批次余量</view>
     <view>{{name}}</view>
     <view class="hint">{{quantityContext}}</view>
     <input class="input" type="digit" value="{{quantityPanelInput}}" bindinput="onQuantityPanelInput"
       adjust-position="{{false}}" hold-keyboard="{{true}}" bindfocus="onQuantityKeyboard"
       bindkeyboardheightchange="onQuantityKeyboard" bindblur="onQuantityKeyboard" placeholder="留空表示未知，0表示已用完" />
     <view class="quantity-preview" aria-live="polite">{{quantityReentry ? "单位已变更，请重新输入数量" : quantityPreview}}</view>
-    <block wx:if="{{quantityChange}}">
-      <view>{{quantityChange}}</view>
-      <view class="btn btn-primary" aria-role="button" bindtap="onReviewQuantity">核对最新库存，继续编辑</view>
-    </block>
-    <view wx:elif="{{!quantityReentry}}" class="btn btn-primary" aria-role="button" bindtap="onSaveQuantityPanel">{{quantityPanelBusy ? "保存中…" : "保存余量"}}</view>
-    <view class="btn btn-ghost" aria-role="button" bindtap="onCancelQuantityPanel">取消</view>
+    <view wx:if="{{quantityChange}}">{{quantityChange}}</view>
+    <view class="quantity-actions">
+      <view class="btn btn-ghost" aria-role="button" bindtap="onCancelQuantityPanel">取消</view>
+      <view wx:if="{{quantityChange}}" class="btn btn-primary" aria-role="button" bindtap="onReviewQuantity">核对最新库存，继续编辑</view>
+      <view wx:elif="{{!quantityReentry}}" class="btn btn-primary" aria-role="button" bindtap="onSaveQuantityPanel">{{quantityPanelBusy ? "保存中…" : "保存余量"}}</view>
+    </view>
   </view>
 </view>
 <view class="detail-footer">

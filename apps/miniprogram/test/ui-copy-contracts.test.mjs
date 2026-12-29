@@ -31,10 +31,24 @@ test("stocktake save button has a disabled visual state while submitting", () =>
   assert.match(css, /\.btn\.disabled\s*\{[^}]*opacity/);
 });
 
+test("quantity editor keeps a short title and leaves room for both actions above the keyboard", () => {
+  const markup = read("../pages/medicine-detail/medicine-detail.wxml");
+  const styles = read("../pages/medicine-detail/medicine-detail.wxss");
+  assert.match(markup, /class="section-title">修改批次余量<\/view>/);
+  assert.match(markup, /quantityKeyboardHeight[^"]*keyboard-open/);
+  const actions = markup.split('class="quantity-actions"')[1];
+  assert.ok(actions);
+  for (const handler of ["onCancelQuantityPanel", "onReviewQuantity", "onSaveQuantityPanel"]) {
+    assert.ok(actions.includes(`bindtap="${handler}"`), handler);
+  }
+  assert.match(styles, /\.quantity-actions\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap;/);
+  assert.match(styles, /\.quantity-sheet\s*\{[^}]*overflow-y:\s*auto;/);
+});
+
 test("detail quantity mask closes on tap but protects dirty input", () => {
   const markup = read("../pages/medicine-detail/medicine-detail.wxml");
   const source = read("../pages/medicine-detail/medicine-detail.ts");
-  assert.match(markup, /class="quantity-mask"[^>]*bindtap="onTapQuantityMask"/);
+  assert.match(markup, /class="quantity-mask\b[^"]*"[^>]*bindtap="onTapQuantityMask"/);
   assert.match(markup, /class="quantity-sheet"[^>]*catchtap="noop"[^>]*aria-role="dialog"/);
   assert.match(source, /onTapQuantityMask\(\): void/);
   assert.match(source, /请先取消或保存/);

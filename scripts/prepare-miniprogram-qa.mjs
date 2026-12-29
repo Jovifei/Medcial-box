@@ -218,6 +218,8 @@ const reviewedSourceTrees = new Set([
   '6630076b1e781f99e3087f4adab647ab3c7bcc24',
   // MEDBOX-20261229-05: display local stocktake time and toggle the inline guide only.
   '3ac1caf81920809eaf5ac1983073bb94ffeb3083',
+  // MEDBOX-20261229-06: compact quantity editor above the keyboard, same actions and API.
+  'bd8c54b20b60ae76711d1647c6743b62d7f0136b',
 ]);
 const reviewedComponents = new Map([
   ['business-nav', 'components/business-nav/business-nav'],

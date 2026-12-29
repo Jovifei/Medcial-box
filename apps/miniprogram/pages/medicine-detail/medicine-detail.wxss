@@ -388,3 +388,12 @@
 .quantity-sheet::before { content: ""; display: block; margin: 0 auto 14px; width: 36px; height: 4px; border-radius: 3px; background: var(--med-line); }
 .quantity-sheet .input { margin: 10px 0; }
 .quantity-sheet .hint { margin-top: 4px; }
+.quantity-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.quantity-actions .btn { flex: 1 1 auto; margin: 0; padding: 10px 12px; }
+.keyboard-open .quantity-sheet { padding: 8px 16px; }
+.keyboard-open .quantity-sheet::before { display: none; }
+.keyboard-open .section-title { margin-bottom: 2px; }
+.keyboard-open .hint { margin-top: 0; }
+.keyboard-open .input { margin: 6px 0; }
+.keyboard-open .quantity-preview { padding: 6px; line-height: 1.3; }
+.keyboard-open .quantity-actions { margin-top: 8px; }
