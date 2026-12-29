@@ -141,7 +141,7 @@ if (!quantity.data.quantityPanelId || !quantity.data.quantityPreview.includes('3
   throw new Error('Quantity review did not open for the current synthetic batch');
 }
 const stocktake = make('pages/stocktake/stocktake');
-stocktake.applySession({ id: 'count', status: 'open', startedAt: '2026-12-29 09:00', items:
+stocktake.applySession({ id: 'count', status: 'open', startedAt: '2026-12-29T01:00:00.000Z', items:
   demo.batches.map((row, i) => ({ ...row, batchId: row.id, version: 1, medicineId: demo.id, medicineName: demo.name, result: i ? 'pending' : 'saved' })) });
 stocktake.setData({loading:false});
 const entry = make('pages/medicine-edit/medicine-edit');

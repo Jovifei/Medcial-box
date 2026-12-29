@@ -9,6 +9,12 @@ type Item = PendingNotificationSummary;
 type Batch = MedicationBatchSummary;
 
 // Count only server-confirmed saves. Conflicts and missing rows still belong to the snapshot.
+export function localTimestamp(now: Date): string {
+  if (Number.isNaN(now.getTime())) return "";
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+}
+
 export function stocktakeProgress(rows: ReadonlyArray<{ result: string }> = []) {
   const total = rows.length;
   const saved = rows.filter(item => item.result === "saved").length;

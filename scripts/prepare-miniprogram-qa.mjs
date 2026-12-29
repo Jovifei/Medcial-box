@@ -216,6 +216,8 @@ const reviewedSourceTrees = new Set([
   'b99d49d003fe07a3430bbaff7219267e2e500af3',
   // MEDBOX-20261229-03: render each location date as a unit, with the same handlers and APIs.
   '6630076b1e781f99e3087f4adab647ab3c7bcc24',
+  // MEDBOX-20261229-05: display local stocktake time and toggle the inline guide only.
+  '3ac1caf81920809eaf5ac1983073bb94ffeb3083',
 ]);
 const reviewedComponents = new Map([
   ['business-nav', 'components/business-nav/business-nav'],

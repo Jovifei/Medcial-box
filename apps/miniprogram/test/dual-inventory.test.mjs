@@ -283,3 +283,22 @@ test("stocktake progress counts only saved rows and clears on a scope change", (
   page.applySession(null);
   assert.deepEqual(read(), [0,0,0]);
 });
+
+test("stocktake shows local start time and toggling the guide preserves the session", () => {
+  const page = mount("stocktake");
+  const startedAt = new Date(2026, 9, 1, 8, 5).toISOString();
+  const session = {id: "s", status: "open", items: [], startedAt};
+  page.applySession(session);
+  assert.equal(page.data.startedLabel, "2026-10-01 08:05");
+  assert.equal(page.data.guideOpen, false);
+  page.onToggleGuide();
+  assert.equal(page.data.guideOpen, true);
+  assert.equal(page.data.stocktake.startedAt, startedAt);
+  page.onToggleGuide();
+  assert.equal(page.data.guideOpen, false);
+  page.applySession({ ...session, startedAt: "invalid" });
+  assert.equal(page.data.startedLabel, "");
+  page.applySession(session);
+  page.applySession(null);
+  assert.equal(page.data.startedLabel, "");
+});

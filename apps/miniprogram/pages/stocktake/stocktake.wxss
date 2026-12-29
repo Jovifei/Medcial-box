@@ -1,7 +1,9 @@
 .page { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
-.home-header { margin-bottom: 16px; }
+.home-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 12px; }
+.guide-toggle { display: flex; align-items: center; min-height: 48px; min-width: 48px; font-size: 15px; font-weight: 500; color: var(--med-accent); }
+.guide-toggle:active { opacity: .6; }
 .title { font-weight: 700; font-size: 28px; line-height: 1.25; }
-.subtitle, .outcome-note, .guide-step, .result-warning { margin-top: 8px; font-size: 13px; color: var(--med-secondary); line-height: 1.5; }
+.outcome-note, .guide-step, .result-warning { margin-top: 8px; font-size: 13px; color: var(--med-secondary); line-height: 1.5; }
 .error-card { background: var(--med-danger-tint); }
 .medicine-name { font-size: 17px; font-weight: 600; }
 .guide-step { padding-bottom: 10px; color: var(--med-label); font-weight: 500; }

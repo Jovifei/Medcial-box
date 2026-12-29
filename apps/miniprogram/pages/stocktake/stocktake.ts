@@ -1,7 +1,7 @@
 import { api, ApiError, captureSessionIdentity, isCurrentSession } from "../../services/api";
 import { ensureLoggedIn } from "../../services/auth";
 import { parseQuantityByUnit } from "../../services/input-validation";
-import { stocktakeProgress } from "../../services/inventory";
+import { localTimestamp, stocktakeProgress } from "../../services/inventory";
 import { quantityUnitShort } from "../../services/quantity-units";
 import type { QuantityUnit, StocktakeItemInput, StocktakeSession } from "../../services/api-types";
 
@@ -24,6 +24,8 @@ interface StocktakeViewItem {
 
 interface StocktakePageData {
   stocktake: StocktakeSession | null;
+  startedLabel: string;
+  guideOpen: boolean;
   items: StocktakeViewItem[];
   saved: number;
   total: number;
@@ -38,6 +40,8 @@ interface StocktakePageData {
 Page({
   data: {
     stocktake: null as StocktakeSession | null,
+    startedLabel: "",
+    guideOpen: false,
     items: [] as StocktakeViewItem[],
     ...stocktakeProgress(),
     loading: true,
@@ -48,6 +52,7 @@ Page({
   },
   requestSeq: 0,
   displayedIdentity: null as ReturnType<typeof captureSessionIdentity> | null,
+  onToggleGuide(): void { this.setData({ guideOpen: !this.data.guideOpen }); },
   onShow(): void { void this.refresh(); },
   onHide(): void { ++this.requestSeq; },
   onUnload(): void { ++this.requestSeq; },
@@ -59,7 +64,7 @@ Page({
     const shown = this.displayedIdentity;
     if (shown === null || shown.generation !== identity.generation || shown.token !== identity.token) {
       this.displayedIdentity = identity;
-      this.setData({ stocktake: null, items: [], ...stocktakeProgress(), submitting: false, errorMessage: "" });
+      this.setData({ stocktake: null, startedLabel: "", items: [], ...stocktakeProgress(), submitting: false, errorMessage: "" });
     }
     const current = (): boolean => seq === this.requestSeq && isCurrentSession(identity);
     this.setData({ loading: true, errorMessage: "" });
@@ -111,12 +116,12 @@ Page({
     } catch (error) {
       if (!acceptFailure(error)) return;
       if (error instanceof ApiError && (error.statusCode === 401 || error.code === "UNAUTHENTICATED")) {
-        this.setData({ stocktake: null, items: [], ...stocktakeProgress(), submitting: false, loading: false });
+        this.setData({ stocktake: null, startedLabel: "", items: [], ...stocktakeProgress(), submitting: false, loading: false });
         wx.reLaunch({ url: "/pages/login/login" });
         return;
       }
       if (error instanceof ApiError && (error.code === "SESSION_SCOPE_CHANGED" || error.code === "FAMILY_NOT_FOUND")) {
-        this.setData({ stocktake: null, items: [], ...stocktakeProgress(), submitting: false, loading: false });
+        this.setData({ stocktake: null, startedLabel: "", items: [], ...stocktakeProgress(), submitting: false, loading: false });
         wx.reLaunch({ url: "/pages/family-entry/family-entry" });
         return;
       }
@@ -159,7 +164,8 @@ Page({
           adjustedQuantity: previous.get(item.batchId)!.adjustedQuantity,
         } : {}),
     })) ?? [];
-    this.setData({ stocktake, items, ...stocktakeProgress(items) });
+    const startedLabel = stocktake?.startedAt ? localTimestamp(new Date(stocktake.startedAt)) : "";
+    this.setData({ stocktake, startedLabel, items, ...stocktakeProgress(items) });
   },
 
   async onStart(): Promise<void> {

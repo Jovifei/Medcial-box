@@ -1,7 +1,9 @@
 <view class="page">
-  <view class="home-header"><view class="title">库存盘点</view><view class="subtitle">逐批核对实物，确认后再保存。</view></view>
-  <view class="card guide-card">
-    <view class="section-title">怎样盘点？</view>
+  <view class="home-header">
+    <view class="title">库存盘点</view>
+    <view class="guide-toggle" bindtap="onToggleGuide" aria-role="button" aria-expanded="{{guideOpen}}">{{guideOpen ? '收起说明' : '盘点说明'}}</view>
+  </view>
+  <view class="card guide-card" wx:if="{{guideOpen}}">
     <view class="guide-step">① 看药品与包装　② 数实际余量　③ 选择结果并保存</view>
     <view class="hint">已用完会把余量记为 0。已处理会保留原数量，不再计入库存。</view>
     <view class="hint">暂不核对会保留原余量，未知仍为未知。</view>
@@ -16,7 +18,7 @@
     <view class="card session-card">
       <view class="section-title">已保存 {{saved}} / {{total}} 批</view>
       <view class="progress-track" wx:if="{{total > 0}}" aria-hidden="true"><view class="progress-value" style="width: {{progress}}%"></view></view>
-      <view class="hint">开始时间：{{stocktake.startedAt}}</view>
+      <view class="hint" wx:if="{{startedLabel}}">{{startedLabel}} 开始</view>
     </view>
     <view class="card stocktake-item" wx:for="{{items}}" wx:key="batchId" wx:for-item="item" wx:for-index="index">
       <view class="medicine-name">{{item.medicineName}}</view>

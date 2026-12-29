@@ -1,6 +1,6 @@
 import { api, ApiError, captureSessionIdentity, isCurrentSession } from "../../services/api";
 import { ensureLoggedIn } from "../../services/auth";
-import { inventoryChecks, riskCounts, stocktakeProgress, type Risk } from "../../services/inventory";
+import { inventoryChecks, localTimestamp, riskCounts, stocktakeProgress, type Risk } from "../../services/inventory";
 import type { PendingNotificationSummary } from "../../services/api-types";
 
 function showError(error: unknown): string {
@@ -20,11 +20,6 @@ function selection(items: PendingNotificationSummary[], selectedRisk: Risk | "",
   const attentionItems = items.filter(item => item.type !== "leaflet_missing" && item.type !== "stocktake_due" &&
     (!selectedRisk || item.type === selectedRisk));
   return { selectedRisk, attentionItems, selectedCount: counts.find(row => row.kind === selectedRisk)?.count ?? 0 };
-}
-
-function localTimestamp(now: Date): string {
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
 }
 
 Page({
