@@ -226,6 +226,8 @@ const reviewedSourceTrees = new Set([
   '1cbe7eee0163d6b8662af119b21c90ce4f719286',
   // MEDBOX-20261229-10: align long quantities and the disclosure at narrow widths, styles and tests only.
   '9d11f1e61669e388feae1eebeb8b09e1e0416645',
+  // MEDBOX-20261229-11: reconcile native search edits on confirm and blur, no new API.
+  '1dc3811c56ca80ea1a2350891f11053d73f03162',
 ]);
 const reviewedComponents = new Map([
   ['business-nav', 'components/business-nav/business-nav'],

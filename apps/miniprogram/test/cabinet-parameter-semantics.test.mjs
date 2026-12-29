@@ -285,6 +285,34 @@ test('clearing keyword and resetting filters remain independent after combined f
   assert.deepEqual(ids(page), ['a', 'c']);
 });
 
+test('确认和失焦用最终原文校正漏掉的输入，重复值无需重绘，清空后不回填', () => {
+  const markup = fs.readFileSync(new URL('../pages/index/index.wxml', import.meta.url), 'utf8');
+  const input = markup.match(/<input\b[^>]*bindinput="onSearchInput"[^>]*>/)?.[0];
+  for (const name of ['confirm', 'blur']) {
+    assert.ok(input.includes(`bind${name}="onSearchInput"`));
+    const page = pageFor([medicine('a', [batch('a', { storageLocation: '客厅 12345678' })]),
+      medicine('b', [batch('b', { storageLocation: '卧室 124578' })])]);
+    const revision = page.data.searchRevision;
+    const enter = value => page.onSearchInput({
+      type: name, currentTarget: { dataset: { revision } }, detail: { value },
+    });
+    const writes = [];
+    const setData = page.setData.bind(page);
+    page.setData = patch => { writes.push(patch); setData(patch); };
+    page.onSearchInput({ detail: { value: '124578' } });
+    assert.deepEqual(ids(page), ['b']);
+    enter('12345678');
+    enter('12345678');
+    assert.deepEqual(ids(page), ['a']);
+    assert.deepEqual(writes.map(patch => patch.keyword), ['124578', '12345678']);
+    assert.ok(writes.every(patch => Array.isArray(patch.items)));
+    page.onClearSearch();
+    enter('12345678');
+    assert.equal(page.data.keyword, '');
+    assert.deepEqual(ids(page).sort(), ['a', 'b']);
+  }
+});
+
 test('快速连续输入只读原生搜索框，旧的渲染和清空前的迟到输入不能覆盖新值', () => {
   const markup = fs.readFileSync(new URL('../pages/index/index.wxml', import.meta.url), 'utf8');
   const input = markup.match(/<input\b[^>]*bindinput="onSearchInput"[^>]*>/)?.[0];

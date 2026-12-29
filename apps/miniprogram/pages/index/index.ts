@@ -567,9 +567,10 @@ Page({
     });
   },
 
-  applyFilter(): void {
+  applyFilter(searchText?: string): void {
     const data = this.data as IndexPageData;
-    const keyword = data.keyword.trim().toLocaleLowerCase();
+    const rawKeyword = searchText ?? data.keyword;
+    const keyword = rawKeyword.trim().toLocaleLowerCase();
     const matches = data.allItems.filter((item) => {
       const matchesKeyword = keyword === "" || item.searchText.includes(keyword);
       const matchesArchive = data.filterKind === "archived" ? item.isArchived : !item.isArchived;
@@ -622,7 +623,7 @@ Page({
         { title: "需要关注", items: items.filter((item) => item.attentionLabel !== "") },
         { title: "其他库存", items: items.filter((item) => item.attentionLabel === "") },
       ].filter((group) => group.items.length > 0);
-    this.setData({ expiredCount, expiringCount, lowStockCount, missingInfoCount,
+    this.setData({ keyword: rawKeyword, expiredCount, expiringCount, lowStockCount, missingInfoCount,
       filters: [
         { id: "expiring", label: "临期 / 过期", count: expiredCount + expiringCount },
         { id: "low", label: "库存不足", count: lowStockCount },
@@ -716,8 +717,9 @@ Page({
     // 仅显式清空时换掉输入框，忽略上一轮输入框迟到的事件。
     const revision = event.currentTarget?.dataset.revision;
     if (revision !== undefined && Number(revision) !== this.data.searchRevision) return;
-    this.setData({ keyword: event.detail.value });
-    this.applyFilter();
+    // 输入、确认和失焦共享原生值，每个不同的值只提交一次结果。
+    const value = event.detail.value;
+    if (typeof value === "string" && value !== this.data.keyword) this.applyFilter(value);
   },
 
   onToggleLocations(event: { currentTarget: { dataset: { id?: string } } }): void {
