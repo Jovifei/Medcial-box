@@ -81,7 +81,7 @@
   <view class="empty-card" wx:if="{{!loading && errorMessage === '' && allItems.length === 0}}">
     <view class="empty-mark empty-icon-wrap"><view class="empty-pill-art"></view></view>
     <view class="section-title">还没有药品</view>
-    <view class="hint">可以拍照识别；识别结果核对后再保存，也可以只填药名。</view>
+    <view class="hint">点右上角“录入”，拍药盒核对后保存，或只填药名。</view>
   </view>
   <view class="empty-card" wx:elif="{{!loading && errorMessage === '' && items.length === 0}}">
     <view class="section-title">{{!isFiltered && cabinetCount === 0 ? '药品都已归档' : '没有匹配结果'}}</view>
@@ -100,7 +100,7 @@
         <view wx:else class="medicine-thumb placeholder {{item.attentionClass === 'expired' ? 'danger' : item.stockState === 'low' ? 'low' : item.stateClass}}" aria-hidden="true"><view class="pill-svg-icon"></view></view>
       </view>
       <view class="medicine-head-main">
-        <view class="medicine-topline">
+        <view class="medicine-topline {{item.displayQuantity.length > 7 ? 'separate-quantity' : ''}}">
           <view class="medicine-name">{{item.name}}</view>
           <text class="summary-primary">{{item.displayQuantity}}</text>
           <view class="disclosure" aria-hidden="true"></view>

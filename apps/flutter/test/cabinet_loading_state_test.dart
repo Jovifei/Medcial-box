@@ -73,6 +73,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('暂时无法读取药箱'), findsNothing);
       expect(find.text('还没有记录药品'), findsOneWidget);
+      expect(find.textContaining('右上角“录入”'), findsOneWidget);
+      final add = tester.getRect(find.byKey(const Key('cabinet-add')));
+      expect(
+        add.center.dx,
+        greaterThan(tester.getCenter(find.text('药箱').first).dx),
+      );
+      expect(add.bottom, lessThan(tester.getTopLeft(find.text('还没有记录药品')).dy));
       // 筛选已收进导航栏按钮 + iOS 弹层（不再平铺胶囊）。
       await tester.tap(find.byTooltip('筛选与排序'));
       await tester.pumpAndSettle();

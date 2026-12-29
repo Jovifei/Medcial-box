@@ -212,6 +212,8 @@ const reviewedSourceTrees = new Set([
   // MEDBOX-20261229-01: local symbols, adaptive layout and saved stocktake count.
   // 50 TS modules and 29 templates reviewed. No new platform or data capabilities.
   '85ccbe931c4084e309cfe3a7bd846b29c06b1a0b',
+  // MEDBOX-20261229-02: shorter release summary and long labels. Same APIs and handlers.
+  'b99d49d003fe07a3430bbaff7219267e2e500af3',
 ]);
 const reviewedComponents = new Map([
   ['business-nav', 'components/business-nav/business-nav'],
@@ -385,11 +387,13 @@ export async function prepareQa({
       assertReviewedViewTags(text, name);
       text = text.replace(/open-type=["']share["']/g, 'disabled="true"');
       if (/<(?:web-view|camera|video|audio|live-player|live-pusher|map|ad|wxs|import|include)\b|open-type\s*=|https?:|wss?:/i.test(text)) throw new Error('Unreviewed view-layer capability: ' + name);
-      // Only literal UI symbols from the reviewed tree survive. All data-bound photos stay synthetic.
+      // Only literal UI symbols and the bundled logo survive. All data-bound photos stay synthetic.
       text = text.replace(/(<image\b[^>]*\bsrc=)(["'])(.*?)\2/g, (tag, prefix, _, src) =>
-        /^\/assets\/ui\/[a-zA-Z_-]+\.png$/.test(src) && originals.has(src.slice(1))
+        (src === '/assets/jf-logo.png' || /^\/assets\/ui\/[a-zA-Z_-]+\.png$/.test(src)) && originals.has(src.slice(1))
           ? tag : prefix + '"/qa/synthetic.png"');
-      generated.set(name, '<view class="qa-only-banner">QA 合成内存沙盒 · 不上传/不发布 · 重编译即清空</view>\n' + text);
+      // Components have isolated styles. Inject the permanent warning only once on their host page.
+      const component = reviewedComponentSources.has(name.replace(/\.wxml$/, '.ts'));
+      generated.set(name, component ? text : '<view class="qa-only-banner">QA 合成内存沙盒 · 不上传/不发布 · 重编译即清空</view>\n' + text);
     } else if (name.endsWith('.wxss')) {
       if (/url\s*\(/i.test(bytes.toString())) throw new Error('Unreviewed style resource URL: ' + name);
       generated.set(name, bytes);
@@ -417,7 +421,7 @@ export async function prepareQa({
     wxInventory: [...new Set(inventory.flatMap(item => item.wx))].sort(),
     fsInventory: [...new Set(inventory.flatMap(item => item.fs))].sort(),
     transport: 'in-process synthetic dispatch; ZERO native network',
-    viewTransforms: ['Bundled static UI symbols only; all other images use qa/synthetic.png',
+    viewTransforms: ['Bundled static UI symbols and logo only; all other images use qa/synthetic.png',
       'Share buttons disabled; Page share handlers removed and share menu hidden', 'Persistent red QA banner on every page'],
   };
   generated.set('project.config.json', JSON.stringify(project, null, 2) + '\n');

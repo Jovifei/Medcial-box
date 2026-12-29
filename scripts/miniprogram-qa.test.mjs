@@ -753,6 +753,15 @@ test('integrated UI retains local symbols and substitutes private photos in the 
   const project = integrated.projectRoot;
   const app = JSON.parse(await readFile(join(project, 'app.json'), 'utf8'));
   if (!app.themeLocation) return; // Historic pinned fixtures predate local UI symbols.
+  for (const page of app.pages) {
+    const markup = await readFile(join(project, page + '.wxml'), 'utf8');
+    assert.equal(markup.match(/class="qa-only-banner"/g)?.length, 1, page);
+    assert.doesNotMatch(markup, /<image[^>]*src=["']{{/);
+  }
+  const nav = await readFile(join(project, 'components/business-nav/business-nav.wxml'), 'utf8');
+  assert.doesNotMatch(nav, /qa-only-banner/);
+  const login = await readFile(join(project, 'pages/login/login.wxml'), 'utf8');
+  assert.match(login, /src="\/assets\/jf-logo\.png"/);
   const view = await readFile(join(project, 'pages/index/index.wxml'), 'utf8');
   assert.match(view, /src="\/assets\/ui\/expired\.png"/);
   assert.match(view, /class="medicine-thumb" src="\/qa\/synthetic\.png"/);

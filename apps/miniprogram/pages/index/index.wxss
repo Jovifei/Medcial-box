@@ -66,6 +66,7 @@
 .medicine-topline { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 8px; font-size: 16px; line-height: 1.35; font-weight: 650; padding-right: 3px; }
 .medicine-name { flex: 1 1 6em; min-width: 0; overflow-wrap: anywhere; }
 .summary-primary { margin-left: auto; font-variant-numeric: tabular-nums; }
+.separate-quantity .summary-primary { order: 2; flex-basis: 100%; margin-left: 0; font-size: 15px; }
 .medicine-topline .disclosure { align-self: center; color: var(--med-chevron); }
 .medicine-spec { margin-top: 3px; font-size: 13px; color: var(--med-secondary); overflow-wrap: anywhere; }
 .medicine-body { margin-left: 56px; }

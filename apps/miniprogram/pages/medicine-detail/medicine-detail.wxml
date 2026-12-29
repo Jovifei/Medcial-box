@@ -8,7 +8,7 @@
     <view class="hint" wx:if="{{coverPhotoError !== ''}}">{{coverPhotoError}}</view>
 
     <view class="hero-header">
-      <view class="med-name">{{name}}</view>
+      <view class="med-name {{name.length > 9 ? 'med-name-long' : ''}}">{{name}}</view>
       <view class="hero-edit-link" aria-role="button" bindtap="onToggleMore">{{moreExpanded ? '收起更多' : '更多'}} ›</view>
     </view>
     <view class="med-spec">{{specText}}</view>

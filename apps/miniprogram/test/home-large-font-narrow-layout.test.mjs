@@ -64,3 +64,12 @@ test("entry section headers keep a 48px target at narrow widths", () => {
   const css = read("pages/medicine-edit/medicine-edit.wxss");
   assert.match(css, /\.section-toggle-row\s*\{[^}]*min-height:\s*48px/);
 });
+
+test("home keeps complex quantities below the name and directs empty inventory to the top", () => {
+  const markup = read("pages/index/index.wxml");
+  assert.match(markup, /右上角“录入”/);
+  assert.match(markup, /item\.displayQuantity\.length > 7 \? 'separate-quantity'/);
+  assert.match(read("pages/index/index.wxss"), /\.separate-quantity \.summary-primary\s*\{[^}]*flex-basis:\s*100%/);
+  assert.match(read("pages/medicine-detail/medicine-detail.wxml"), /name\.length > 9 \? 'med-name-long'/);
+  assert.doesNotMatch(read("pages/medicine-detail/medicine-detail.wxss").match(/\.med-name(?:-long)?\s*\{[^}]*}/g).join(""), /ellipsis|line-clamp/);
+});

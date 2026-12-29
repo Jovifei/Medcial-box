@@ -1613,7 +1613,7 @@ class _EmptyCabinet extends StatelessWidget {
         Text('还没有记录药品', style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 6),
         const Text(
-          '点右下角“录入”，拍药盒并核对后保存；也可以只填药品名称。',
+          '点右上角“录入”，拍药盒核对后保存，或只填药名。',
           textAlign: TextAlign.center,
         ),
       ],
