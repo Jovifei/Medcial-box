@@ -1,4 +1,4 @@
 {
   "navigationBarTitleText": "用药计划",
-  "usingComponents": {}
+  "usingComponents": { "business-nav": "../../components/business-nav/business-nav" }
 }

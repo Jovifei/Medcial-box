@@ -43,6 +43,15 @@ abstract final class AppSemanticColors {
 
   /// Small status text needs a darker foreground than the system tint on light
   /// surfaces. Keep icon/fill colors separate from these readable text tokens.
+  // 药箱卡片上的小字号文字需在浅灰底仍满足 4.5:1。
+  static const cabinetSecondary = CupertinoDynamicColor.withBrightness(
+    color: Color(0xFF5B5B63),
+    darkColor: systemGray3,
+  );
+  static const cabinetLink = CupertinoDynamicColor.withBrightness(
+    color: Color(0xFF006B4E),
+    darkColor: accentDark,
+  );
   static const dangerLabel = CupertinoDynamicColor.withBrightness(
     color: Color(0xFFB42318),
     darkColor: Color(0xFFFF8A80),

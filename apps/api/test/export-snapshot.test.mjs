@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import fontkit from "@pdf-lib/fontkit";
+import { PDFDict, PDFDocument, PDFName, decodePDFRawStream } from "pdf-lib";
 import { createFakePool } from "./helpers/fake-pool.mjs";
 import { createTestGateway } from "./helpers/fake-wechat.mjs";
 import { authHeader, batchRow, createApp, login, medicineRow, membershipRow } from "./helpers/app.mjs";
@@ -26,7 +28,24 @@ test("snapshot freezes options and data for all formats without reading inventor
    assert.equal(JSON.stringify(body).includes('修改后药名'),false);
    if(format==='markdown') { assert.ok(body.markdown.includes('已开封 2026-10-01')); assert.ok(body.markdown.includes('开封截止')); assert.ok(body.markdown.includes('管理截止')); }
    if(format==='csv'){assert.ok(body.content.startsWith('\ufeff'));assert.ok(body.content.includes('12.5'));assert.ok(body.content.includes('ml'));assert.ok(body.content.includes("'=危险"));assert.ok(body.content.includes('""药名""'));}
-   if(format==='pdf') { const bytes=Buffer.from(body.contentBase64,'base64'); assert.equal(bytes.subarray(0,5).toString(),'%PDF-'); const {PDFDocument}=await import('pdf-lib'); const doc=await PDFDocument.load(bytes); assert.ok(doc.getPageCount()>0); assert.equal(doc.getTitle(),'家庭药箱库存清单'); }
+   if (format === 'pdf') {
+    const bytes = Buffer.from(body.contentBase64, 'base64');
+    assert.equal(bytes.subarray(0, 5).toString(), '%PDF-');
+    const doc = await PDFDocument.load(bytes);
+    assert.ok(doc.getPageCount() > 0);
+    assert.equal(doc.getTitle(), '家庭药箱库存清单');
+
+    // Text extraction can succeed even when a PDF viewer cannot draw the embedded glyphs.
+    const key = PDFName.of('FontFile2');
+    const descriptor = doc.context.enumerateIndirectObjects()
+      .map(([, object]) => object).find(object => object instanceof PDFDict && object.has(key));
+    assert.ok(descriptor, 'the Chinese font must be embedded');
+    const font = fontkit.create(decodePDFRawStream(descriptor.lookup(key)).decode());
+    assert.ok(font.numGlyphs > 8);
+    for (let id = 1; id < font.numGlyphs; id++) {
+      assert.doesNotThrow(() => font.getGlyph(id).path.commands, 'invalid embedded glyph ' + id);
+    }
+   }
   }
   assert.equal(pool.callsMatching(/FROM medicines WHERE family_id/).length,inventoryCalls);
   const mismatch=await app.inject({method:'POST',url:'/api/v1/exports/csv',...authHeader(),payload:{snapshotId:snap.snapshotId,includePersonalDosage:true}});

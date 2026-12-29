@@ -1,34 +1,38 @@
-/* Apple 内容优先：连续库存列表、轻分组、单一主动作。 */
-/* 大字号下悬浮按钮随文字增高，底部留白用 em 同步放大，避免遮挡安全提示 */
-/* （与 medicine-detail 的 em 底部留白做法一致）；标准字号 6.5em≈97.5px 与原 100px 相当。 */
-.page { padding: 16px 16px calc(6.5em + env(safe-area-inset-bottom)); }
-.home-page { min-height: 100vh; box-sizing: border-box; background: #f2f6f3; }
-.home-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0 20px; }
-.home-heading { flex: 1; min-width: 0; }
-.title { color: #174a38; font-size: 28px; font-weight: 700; line-height: 1.25; }
-.home-subtitle { margin-top: 6px; color: var(--med-secondary, #636366); font-size: 12px; line-height: 1.5; }
-.family-capsule { display: flex; align-items: center; gap: 8px; flex: 0 1 152px; min-width: 0; max-width: 47%; min-height: 48px; padding: 8px 10px; box-sizing: border-box; border-radius: 10px; background: #fff; color: var(--med-accent, #087f5b); }
-.family-icon { position: relative; width: 16px; height: 18px; flex: none; }
-.family-roof { position: absolute; left: 3px; top: 2px; width: 10px; height: 10px; border-left: 1.5px solid currentColor; border-top: 1.5px solid currentColor; transform: rotate(45deg); }
-.family-house { position: absolute; left: 3px; bottom: 0; width: 10px; height: 9px; border: 1.5px solid currentColor; border-top: 0; border-radius: 0 0 2px 2px; }
-.family-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; }
-.family-label { color: var(--med-secondary, #636366); font-size: 11px; }
-.family-name { margin-top: 2px; color: var(--med-label, #1c1c1e); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
-.family-chevron { width: 5px; height: 5px; flex: none; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
-.search-box { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; padding: 0 12px; border: 1px solid #d5e1d8; border-radius: 10px; background: #fff; }
-.search-icon { position: relative; width: 18px; height: 18px; flex: none; }
-.search-lens { position: absolute; left: 1px; top: 1px; width: 10px; height: 10px; border: 1.5px solid var(--med-secondary, #636366); border-radius: 50%; }
-.search-lens::after { position: absolute; right: -5px; bottom: -3px; width: 6px; height: 1.5px; border-radius: 2px; background: var(--med-secondary, #636366); content: ""; transform: rotate(45deg); }
-.search-input { flex: 1; min-width: 0; height: 48px; font-size: 13px; text-align: left; }
-.clear-search { min-width: 48px; min-height: 48px; display: flex; align-items: center; justify-content: center; color: var(--med-accent, #087f5b); font-size: 13px; }
-.attention-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; margin-bottom: 8px; padding: 10px 12px; box-sizing: border-box; border-radius: 10px; background: #fff; color: var(--med-label, #1c1c1e); font-size: 13px; line-height: 1.5; }
-.attention-copy { display: flex; align-items: center; min-width: 0; gap: 10px; }
-.attention-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: #c47700; }
-.attention-link { flex: none; color: var(--med-accent, #087f5b); }
-.attention-retry { min-height: 48px; display: flex; align-items: center; margin-bottom: 8px; color: var(--med-accent, #087f5b); font-size: 13px; }
+.page { padding: 8px 16px calc(1.5em + env(safe-area-inset-bottom)); }
+.cabinet-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin-bottom: 12px; }
+.home-heading { display: flex; align-items: center; flex-wrap: wrap; flex: 1 1 160px; gap: 0 12px; min-width: 0; }
+.page-title { margin: 0; flex: none; }
+.family-capsule, .cabinet-add, .attention-summary, .attention-retry, .filters-toggle, .place-toggle {
+  display: flex; min-height: 48px; min-width: 48px; align-items: center; color: var(--med-link); box-sizing: border-box;
+}
+.family-capsule { gap: 5px; flex: 1 1 74px; color: var(--med-secondary); font-size: 13px; overflow-wrap: anywhere; }
+.family-name { min-width: 0; }
+.family-chevron { flex: none; width: 13px; height: 13px; background: var(--med-secondary); border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+.family-chevron::before { content: ""; width: 4px; height: 4px; margin-top: -2px; border: solid var(--med-surface); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.cabinet-add { min-height: 48px; justify-content: center; flex: none; gap: 7px; margin-left: auto; font-size: 15px; font-weight: 600; }
+.add-circle { width: 22px; height: 22px; border-radius: 50%; background: var(--med-accent); position: relative; }
+.add-circle::before, .add-circle::after { position: absolute; content: ""; width: 12px; height: 2px; top: 10px; left: 5px; border-radius: 2px; background: var(--med-icon); }
+.add-circle::after { transform: rotate(90deg); }
+.search-row, .search-box, .clear-search { display: flex; align-items: center; min-height: 48px; }
+.search-row { margin-bottom: 12px; gap: 4px; }
+.search-box { flex: 1; min-width: 0; gap: 10px; padding: 0 8px 0 12px; border-radius: 14px; background: var(--med-search); }
+.search-icon { width: 16px; flex: none; }
+.search-lens { width: 10px; height: 10px; border: 1.7px solid var(--med-secondary); border-radius: 50%; position: relative; margin-top: -2px; }
+.search-lens::after { content: ""; width: 7px; height: 1.7px; background: var(--med-secondary); transform: rotate(45deg); position: absolute; left: 9px; top: 11px; border-radius: 2px; }
+.search-input { flex: 1; min-width: 0; min-height: 48px; height: 1.55em; color: var(--med-label); font-size: 15px; }
+.search-placeholder { color: var(--med-secondary); }
+.clear-search { min-width: 48px; justify-content: flex-end; font-size: 13px; color: var(--med-link); }
+.filters-toggle { justify-content: center; border-radius: 14px; }
+.filter-icon { width: 22px; height: 22px; }
+.filters-on { background: var(--med-accent-tint); box-shadow: inset 0 0 0 1px var(--med-accent); }
+@media (prefers-color-scheme: dark) { .filter-icon { filter: brightness(2); } .pin { filter: brightness(1.8); } }
+.result-info { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 6px; min-height: 48px; font-size: 13px; }
+.result-count { min-width: 0; color: var(--med-secondary); }
+.attention-summary, .attention-retry { margin-left: auto; gap: 6px; padding-right: 4px; }
+.disclosure { flex: none; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.65px 1.65px 0; transform: rotate(-45deg); }
 .filter-scroll { width: calc(100% + 32px); margin: 0 -16px 4px; }
 .filter-toolbar { display: flex; width: max-content; gap: 8px; padding: 0 16px 4px; }
-.filter-chip { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; min-width: 48px; box-sizing: border-box; padding: 8px 12px; border: 1px solid transparent; border-radius: 10px; background: #fff; color: var(--med-secondary, #636366); font-size: 13px; line-height: 1.4; white-space: nowrap; }
+.filter-chip { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; min-width: 48px; box-sizing: border-box; padding: 8px 12px; border: 1px solid transparent; border-radius: 10px; background: var(--med-surface); color: var(--med-secondary, #636366); font-size: 13px; line-height: 1.4; white-space: nowrap; }
 .filter-chip.selected { border-color: var(--med-accent, #087f5b); color: var(--med-accent, #087f5b); background: var(--med-accent-tint, #edf6f2); font-weight: 600; }
 .filter-panel { margin-bottom: 8px; padding: 8px 12px 12px; }
 .filter-panel-heading, .filter-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -38,46 +42,64 @@
 .tag-picker { display: flex; flex-wrap: wrap; gap: 8px; }
 .error-card { margin-top: 12px; background: var(--med-danger-tint, #fff0ee); }
 .retry-btn { margin-top: 12px; }
-.empty-card { margin-top: 12px; padding: 28px 20px; border-radius: 12px; background: #fff; text-align: center; }
+.empty-card { margin-top: 12px; padding: 28px 20px; border-radius: 16px; background: var(--med-surface); text-align: center; }
 .empty-card .section-title { font-size: 18px; text-align: center; }
 .empty-card .hint { font-size: 13px; text-align: center; overflow-wrap: anywhere; }
 .empty-mark { margin-bottom: 16px; }
-.empty-pill-art { width: 36px; height: 18px; margin: 0 auto; border: 2px solid var(--med-accent, #087f5b); border-radius: 12px; transform: rotate(-30deg); }
-.list-caption { display: flex; justify-content: space-between; gap: 8px; margin: 16px 4px 8px; font-size: 13px; font-weight: 600; color: #174a38; }
-.medicine-list { border: 1px solid #dce8e0; border-radius: 12px; overflow: hidden; background: #fff; }
-.medicine-card { padding: 16px; border-bottom: 1px solid var(--med-inset, #f2f2f7); background: #fff; }
-.medicine-card:last-child { border-bottom: 0; }
-.medicine-card.archived { background: #fafafa; }
-.medicine-card-head { display: flex; align-items: flex-start; gap: 12px; }
-.medicine-thumb-box { flex: 0 0 auto; }
-.medicine-thumb { width: 46px; height: 46px; border-radius: 10px; background: var(--med-inset, #f2f2f7); }
-.medicine-thumb.placeholder { display: flex; align-items: center; justify-content: center; }
-.pill-svg-icon { width: 24px; height: 12px; border: 1.5px solid var(--med-secondary, #636366); border-radius: 10px; transform: rotate(-30deg); }
-.pill-svg-icon::after { content: ""; display: block; width: 50%; height: 100%; border-right: 1px solid var(--med-secondary, #636366); }
-.medicine-head-main { flex: 1; min-width: 0; }
-.medicine-topline { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 6px 8px; }
-.medicine-name { flex: 1 1 100px; min-width: 0; color: var(--med-label, #1c1c1e); font-size: 16px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
-.badge { max-width: 100%; font-size: 11px; padding: 3px 6px; border-radius: 5px; white-space: normal; }
-.medicine-spec { margin-top: 4px; color: var(--med-secondary, #636366); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
-.medicine-summary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 10px; margin: 10px 0 0 58px; }
-@media (max-width: 360px) {
-  /* 320 宽 + 200% 字号：两列指标过窄，改为上下排列，日期不再逐段拆行。 */
-  .medicine-summary { grid-template-columns: minmax(0, 1fr); }
-}
-.summary-metric { display: flex; min-width: 0; flex-direction: column; }
-.summary-label { color: var(--med-secondary, #636366); font-size: 11px; }
-.summary-primary, .expiry-line { color: var(--med-label, #1c1c1e); font-size: 13px; line-height: 1.5; }
-/* 大字号下日期类数字串不逐字拆行；长说明文本仍可换行。 */
-.summary-primary, .expiry-line { overflow-wrap: normal; }
+.empty-pill-art { width: 36px; height: 18px; margin: 0 auto; border: 2px solid var(--med-accent, #087f5b); border-radius: 16px; transform: rotate(-30deg); }
+.list-caption { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 8px 0; color: var(--med-secondary); font-size: 13px; }
+.list-title { color: var(--med-label); font-size: 18px; font-weight: 650; }
+.medicine-list { background: var(--med-surface); border-radius: 17px; overflow: hidden; margin-bottom: 18px; }
+.medicine-card { padding: 14px; position: relative; }
+.medicine-card:not(:last-child)::after { content: ""; position: absolute; left: 72px; bottom: 0; right: 0; height: 1rpx; background: var(--med-line); }
+.medicine-card-head { display: flex; gap: 12px; min-height: 48px; align-items: flex-start; }
+.medicine-card-head:active, .menu-card:active, .place-toggle:active, .cabinet-add:active { opacity: .6; }
+.medicine-thumb-box { flex: none; padding-top: 1px; }
+.medicine-thumb { display: block; width: 44px; height: 44px; border-radius: 13px; }
+.placeholder { display: flex; align-items: center; justify-content: center; background: rgba(0,122,255,.12); color: var(--med-blue); }
+.placeholder.soon, .placeholder.due { background: rgba(255,149,0,.14); color: #ed8900; }
+.placeholder.low { background: rgba(88,86,214,.13); color: #6664e2; }
+.placeholder.danger, .placeholder.expired { background: rgba(255,59,48,.12); color: #ff453a; }
+.pill-svg-icon { width: 29px; height: 14px; transform: rotate(-45deg); border: 2px solid currentColor; background: var(--med-surface); border-radius: 16px; overflow: hidden; box-sizing: border-box; }
+.pill-svg-icon::after { content: ""; display: block; margin-left: 50%; height: 100%; background: currentColor; }
+.medicine-head-main { min-width: 0; flex: 1; }
+.medicine-topline { position: relative; display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 8px; font-size: 16px; line-height: 1.35; font-weight: 650; padding-right: 19px; }
+.medicine-name { flex: 1 1 6em; min-width: 0; overflow-wrap: anywhere; }
+.summary-primary { margin-left: auto; font-variant-numeric: tabular-nums; }
+/* 药名和数量共用右边线。预留 8px 间距、8px 箭头和 3px 外边距，避免大字时箭头另起一行。 */
+.separate-quantity .summary-primary { order: 2; flex-basis: 100%; text-align: right; margin-left: 0; font-size: 15px; }
+.medicine-topline .disclosure { position: absolute; right: 3px; top: calc(.675em - 4px); box-sizing: border-box; width: 8px; height: 8px; color: var(--med-chevron); }
+.medicine-spec { margin-top: 3px; font-size: 13px; color: var(--med-secondary); overflow-wrap: anywhere; }
+.medicine-body { margin-left: 56px; }
+.medicine-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 6px; align-items: center; }
+.summary-metric { display: flex; min-width: 0; font-size: 14px; gap: 4px; align-items: baseline; }
+.pin { flex: none; width: 14px; height: 14px; transform: translateY(2px); }
+.stock-place { overflow-wrap: anywhere; }
+.place-toggle { justify-content: center; gap: 7px; padding: 0 4px; font-size: 13px; }
+.down { transform: rotate(45deg) translateY(-2px); }
+.up { transform: rotate(225deg) translateY(-2px); }
+.risk-line { display: flex; gap: 4px 8px; margin-top: 4px; align-items: baseline; flex-wrap: wrap; line-height: 1.4; }
+.risk-line .badge { padding: 0; background: transparent; }
+.summary-primary, .expiry-line { overflow-wrap: normal; word-break: normal; }
+.expiry-line { font-size: 12px; color: var(--med-secondary); }
 .expiry-date { white-space: nowrap; }
-.summary-divider { display: none; }
-.tag-row, .medicine-status-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0 58px; }
-.medicine-tag, .status-pill { padding: 2px 6px; border-radius: 5px; font-size: 11px; line-height: 1.5; color: var(--med-secondary, #636366); background: var(--med-inset, #f2f2f7); }
-.stock-warning { margin: 8px 0 0 58px; color: var(--med-warning, #8a5700); font-size: 12px; line-height: 1.5; }
-.stock-warning.unknown { color: var(--med-secondary, #636366); }
-.safety-note { padding: 20px 4px 0; color: var(--med-secondary, #636366); font-size: 11px; line-height: 1.6; }
-.bottom-spacer { height: 8px; }
-.floating-add { position: fixed; z-index: 10; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; box-sizing: border-box; padding: 12px 18px; border-radius: 12px; background: var(--med-accent, #087f5b); color: #fff; font-size: 18px; font-weight: 600; box-shadow: 0 3px 12px rgba(0,0,0,.12); }
-.floating-add text { font-size: 14px; }
-.highlighted { box-shadow: inset 3px 0 var(--med-accent, #087f5b); }
-@media (max-width: 340px) { .home-header { gap: 8px; } .family-capsule { padding: 8px; } .family-icon { display: none; } .medicine-card { padding: 14px 12px; } }
+.place-table { margin: 10px 0 0 -56px; }
+.place-row { display: flex; flex-wrap: wrap; gap: 3px 8px; padding: 10px 0; border-top: 1rpx solid var(--med-line); font-size: 13px; overflow-wrap: anywhere; }
+.place-row > text { flex: 1 1 5em; font-weight: 600; }
+.place-row > view { flex: 2 1 12em; color: var(--med-secondary); text-align: right; }
+.place-batch { display: flex; flex-wrap: wrap; justify-content: flex-end; column-gap: 8px; line-height: 1.5; }
+.place-batch + .place-batch { margin-top: 4px; }
+.place-batch .expiry-date { font-variant-numeric: tabular-nums; }
+.tag-row, .medicine-status-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+.medicine-tag, .status-pill { font-size: 12px; color: var(--med-secondary); border-radius: 6px; background: var(--med-inset); padding: 2px 6px; overflow-wrap: anywhere; }
+.stock-warning.unknown { color: var(--med-warning); font-size: 12px; font-weight: 600; margin-top: 4px; }
+.safety-note { padding: 0 4px; color: var(--med-secondary); font-size: 12px; line-height: 1.55; }
+.highlighted { box-shadow: inset 0 0 0 2px var(--med-accent); border-radius: 16px; }
+@media (max-width: 360px) {
+  .medicine-body { margin: 4px 0 0; }
+  .medicine-summary { grid-template-columns: minmax(0, 1fr); }
+  .place-toggle { justify-self: start; }
+  .place-table { margin-left: 0; }
+  .place-row > view { text-align: left; }
+  .place-batch { justify-content: flex-start; }
+}

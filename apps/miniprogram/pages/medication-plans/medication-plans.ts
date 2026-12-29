@@ -470,8 +470,7 @@ Page({
   // —— 创建计划 ——
 
   /**
-   * 创建流程走独立非 tab 页：本页是 tabBar 页，弹层表单与底部导航体验冲突，
-   * 且药品详情无法用 navigateTo 携带身份进入 tabBar 页（R12）。
+   * 创建流程保留独立表单，与药品详情共用。
    */
   onOpenCreateForm(): void {
     wx.navigateTo({ url: "/pages/plan-create/plan-create" });

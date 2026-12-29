@@ -5,9 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/theme/font_scale.dart';
-import '../../core/widgets/apple_screen.dart';
+import '../../core/widgets/health_ui.dart';
 import '../../core/widgets/apple_list_row.dart';
 import '../../core/widgets/app_surfaces.dart';
 import '../../data/api_client.dart';
@@ -475,9 +476,8 @@ class _MyPageState extends State<MyPage> {
   }
 
   @override
-  Widget build(BuildContext context) => AppleScreen(
-    title: '我的',
-    safeAreaBottom: false,
+  Widget build(BuildContext context) => SafeArea(
+    bottom: false,
     child: FutureBuilder<FamilyRecord>(
       future: familyFuture,
       builder: (context, snapshot) {
@@ -488,24 +488,46 @@ class _MyPageState extends State<MyPage> {
             bottom: MediaQuery.paddingOf(context).bottom + 84,
           ),
           children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  '我的',
+                  style: AppType.largeTitle.copyWith(
+                    color: CupertinoColors.label.resolveFrom(context),
+                  ),
+                ),
+              ),
+            ),
             CupertinoListSection.insetGrouped(
               header: const Text('家庭'),
               children: [
                 if (family != null)
                   AppleListRow(
-                    title: Text(family.name),
+                    leading: const SettingsSymbol(
+                      CupertinoIcons.house_fill,
+                      AppSemanticColors.systemOrange,
+                    ),
+                    title: Text(family.name, style: AppType.headline),
                     additionalInfo: Text(
                       '${_roleLabel(family.role)} · ${family.members.length} 位成员',
                     ),
                   ),
                 AppleListRow(
-                  leading: const Icon(CupertinoIcons.person_2),
+                  leading: const SettingsSymbol(
+                    CupertinoIcons.person_2_fill,
+                    AppSemanticColors.systemBlue,
+                  ),
                   title: const Text('切换、创建或加入家庭'),
                   trailing: const CupertinoListTileChevron(),
                   onTap: () => context.push('/family-choice'),
                 ),
                 AppleListRow(
-                  leading: const Icon(CupertinoIcons.gear_alt),
+                  leading: const SettingsSymbol(
+                    CupertinoIcons.gear_alt_fill,
+                    AppSemanticColors.systemGray,
+                  ),
                   title: const Text('家庭设置'),
                   subtitle: const Text('盘点频率、成员管理、离开家庭'),
                   trailing: const CupertinoListTileChevron(),
@@ -548,10 +570,13 @@ class _MyPageState extends State<MyPage> {
                 children: [
                   for (final member in family.members)
                     AppleListRow(
-                      leading: Icon(
+                      leading: SettingsSymbol(
                         member.role == 'owner'
-                            ? CupertinoIcons.lock_shield
-                            : CupertinoIcons.person,
+                            ? CupertinoIcons.lock_shield_fill
+                            : CupertinoIcons.person_fill,
+                        member.role == 'owner'
+                            ? AppSemanticColors.systemIndigo
+                            : AppSemanticColors.systemBlue,
                       ),
                       title: Text(
                         member.isSelf
@@ -563,7 +588,10 @@ class _MyPageState extends State<MyPage> {
                     ),
                   if (family.role == 'owner')
                     AppleListRow(
-                      leading: const Icon(CupertinoIcons.person_add),
+                      leading: const SettingsSymbol(
+                        CupertinoIcons.person_add_solid,
+                        AppSemanticColors.systemBlue,
+                      ),
                       title: const Text('生成邀请码'),
                       subtitle: const Text('72 小时有效，仅可使用一次'),
                       trailing: const CupertinoListTileChevron(),
@@ -576,20 +604,29 @@ class _MyPageState extends State<MyPage> {
               header: const Text('药箱工具'),
               children: [
                 AppleListRow(
-                  leading: const Icon(CupertinoIcons.person_badge_plus),
+                  leading: const SettingsSymbol(
+                    CupertinoIcons.person_badge_plus_fill,
+                    AppSemanticColors.systemPink,
+                  ),
                   title: const Text('用药的人'),
                   subtitle: const Text('照护对象与权限'),
                   trailing: const CupertinoListTileChevron(),
                   onTap: () => context.push('/care-profiles'),
                 ),
                 AppleListRow(
-                  leading: const Icon(CupertinoIcons.cart),
+                  leading: const SettingsSymbol(
+                    CupertinoIcons.cart_fill,
+                    AppSemanticColors.systemOrange,
+                  ),
                   title: const Text('补货清单'),
                   trailing: const CupertinoListTileChevron(),
                   onTap: () => context.push('/restock'),
                 ),
                 AppleListRow(
-                  leading: const Icon(CupertinoIcons.list_bullet),
+                  leading: const SettingsSymbol(
+                    CupertinoIcons.checkmark_square,
+                    AppSemanticColors.systemBlue,
+                  ),
                   title: const Text('药箱盘点与频率'),
                   trailing: const CupertinoListTileChevron(),
                   onTap: () => context.go('/home?tab=pending'),
@@ -600,7 +637,10 @@ class _MyPageState extends State<MyPage> {
               header: const Text('提醒'),
               children: [
                 AppleListRow(
-                  leading: const Icon(CupertinoIcons.bell),
+                  leading: const SettingsSymbol(
+                    CupertinoIcons.bell_fill,
+                    AppSemanticColors.systemRed,
+                  ),
                   title: const Text('Android 本地通知'),
                   subtitle: const Text('30 / 7 / 1 / 0 天期限提醒，基于上次同步库存'),
                   trailing: CupertinoSwitch(
@@ -609,13 +649,19 @@ class _MyPageState extends State<MyPage> {
                   ),
                 ),
                 AppleListRow(
-                  leading: const Icon(CupertinoIcons.clock),
+                  leading: const SettingsSymbol(
+                    CupertinoIcons.clock_fill,
+                    AppSemanticColors.systemIndigo,
+                  ),
                   title: const Text('库存提醒时间'),
                   additionalInfo: Text('$reminderTime · 上海时间'),
                   onTap: _chooseReminderTime,
                 ),
                 AppleListRow(
-                  leading: const Icon(CupertinoIcons.paperplane),
+                  leading: const SettingsSymbol(
+                    CupertinoIcons.paperplane_fill,
+                    AppSemanticColors.systemBlue,
+                  ),
                   title: const Text('微信订阅提醒'),
                   subtitle: Text(_wechatTemplateMessage()),
                   trailing: CupertinoButton(
@@ -631,21 +677,30 @@ class _MyPageState extends State<MyPage> {
               header: const Text('数据管理'),
               children: [
                 AppleListRow(
-                  leading: const Icon(CupertinoIcons.share),
+                  leading: const SettingsSymbol(
+                    CupertinoIcons.square_arrow_up,
+                    AppSemanticColors.systemBlue,
+                  ),
                   title: const Text('导出清单'),
                   subtitle: const Text('Markdown / CSV / PDF'),
                   trailing: const CupertinoListTileChevron(),
                   onTap: () => context.push('/export'),
                 ),
                 AppleListRow(
-                  leading: const Icon(CupertinoIcons.archivebox),
+                  leading: const SettingsSymbol(
+                    CupertinoIcons.cloud_upload_fill,
+                    AppSemanticColors.systemTeal,
+                  ),
                   title: const Text('备份与恢复'),
                   subtitle: const Text('JSON 保存与恢复'),
                   trailing: const CupertinoListTileChevron(),
                   onTap: () => context.push('/export?section=backup'),
                 ),
                 AppleListRow(
-                  leading: const Icon(CupertinoIcons.archivebox),
+                  leading: const SettingsSymbol(
+                    CupertinoIcons.archivebox_fill,
+                    AppSemanticColors.systemPurple,
+                  ),
                   title: const Text('已归档药品'),
                   subtitle: const Text('查看已归档的药品与批次摘要'),
                   trailing: const CupertinoListTileChevron(),
@@ -658,13 +713,19 @@ class _MyPageState extends State<MyPage> {
                   ),
                 ),
                 AppleListRow(
-                  leading: const Icon(CupertinoIcons.trash),
+                  leading: const SettingsSymbol(
+                    CupertinoIcons.trash_fill,
+                    AppSemanticColors.systemRed,
+                  ),
                   title: const Text('最近删除'),
                   trailing: const CupertinoListTileChevron(),
                   onTap: () => context.push('/trash'),
                 ),
                 AppleListRow(
-                  leading: const Icon(CupertinoIcons.clock),
+                  leading: const SettingsSymbol(
+                    CupertinoIcons.clock_fill,
+                    AppSemanticColors.systemIndigo,
+                  ),
                   title: const Text('变更记录'),
                   trailing: const CupertinoListTileChevron(),
                   onTap: () => context.push('/audit'),
@@ -675,6 +736,10 @@ class _MyPageState extends State<MyPage> {
               header: const Text('账号与设备'),
               children: [
                 AppleListRow(
+                  leading: const SettingsSymbol(
+                    CupertinoIcons.device_phone_portrait,
+                    AppSemanticColors.systemIndigo,
+                  ),
                   title: const Text('已登录设备'),
                   subtitle: Text(
                     devicesLoading
@@ -706,7 +771,10 @@ class _MyPageState extends State<MyPage> {
                     const AppleListRow(title: Text('暂无其他设备记录')),
                   for (final device in devices)
                     AppleListRow(
-                      leading: const Icon(CupertinoIcons.device_phone_portrait),
+                      leading: const SettingsSymbol(
+                        CupertinoIcons.device_phone_portrait,
+                        AppSemanticColors.systemGray,
+                      ),
                       title: Text(
                         '${device['clientKind'] == 'android' ? 'Android App' : '微信小程序'}${device['isCurrent'] == true ? ' · 当前设备' : ''}',
                       ),
@@ -744,14 +812,20 @@ class _MyPageState extends State<MyPage> {
               header: const Text('账号'),
               children: [
                 AppleListRow(
-                  leading: const Icon(CupertinoIcons.person),
+                  leading: const SettingsSymbol(
+                    CupertinoIcons.person_fill,
+                    AppSemanticColors.systemBlue,
+                  ),
                   title: const Text('账号设置'),
                   subtitle: const Text('修改显示名'),
                   trailing: const CupertinoListTileChevron(),
                   onTap: () => _editNickname(null),
                 ),
                 AppleListRow(
-                  leading: const Icon(CupertinoIcons.textformat_size),
+                  leading: const SettingsSymbol(
+                    CupertinoIcons.textformat_size,
+                    AppSemanticColors.systemIndigo,
+                  ),
                   title: const Text('字体大小'),
                   additionalInfo: Text(
                     widget.services.fontScale?.label ?? '标准',
@@ -760,14 +834,20 @@ class _MyPageState extends State<MyPage> {
                   onTap: _chooseFontScale,
                 ),
                 AppleListRow(
-                  leading: const Icon(CupertinoIcons.info),
+                  leading: const SettingsSymbol(
+                    CupertinoIcons.info,
+                    AppSemanticColors.systemBlue,
+                  ),
                   title: const Text('版本与更新'),
                   subtitle: Text('当前版本 $appVersion'),
                   trailing: const CupertinoListTileChevron(),
                   onTap: () => context.push('/release-notes'),
                 ),
                 AppleListRow(
-                  leading: const Icon(CupertinoIcons.doc_text),
+                  leading: const SettingsSymbol(
+                    CupertinoIcons.doc_text_fill,
+                    AppSemanticColors.systemGray,
+                  ),
                   title: const Text('开源许可'),
                   trailing: const CupertinoListTileChevron(),
                   onTap: () => showLicensePage(

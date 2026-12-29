@@ -6,7 +6,7 @@
 }
 
 .card {
-  background: #ffffff;
+  background: var(--med-surface, #fff);
   border-radius: 32rpx;
   border: 1rpx solid var(--med-line, #dcdce1);
   padding: 32rpx;
@@ -94,7 +94,7 @@
 }
 
 .action-btn.ghost {
-  background: #ffffff;
+  background: var(--med-surface, #fff);
   border: 1rpx solid var(--med-line, #dcdce1);
   color: var(--med-accent, #087f5b);
 }
@@ -120,7 +120,7 @@
   text-align: center;
   border-radius: 32rpx;
   background: var(--med-accent, #087f5b);
-  color: #ffffff;
+  color: var(--med-icon, #fff);
   font-size: 30rpx;
   font-weight: 600;
   box-shadow: 0 8rpx 24rpx rgba(63, 125, 92, 0.28);
@@ -176,7 +176,7 @@
   margin-bottom: 24rpx;
   padding: 24rpx;
   border-radius: 24rpx;
-  background: #ffffff;
+  background: var(--med-surface, #fff);
   border: 1rpx solid var(--med-line, #dcdce1);
 }
 
@@ -233,11 +233,11 @@
 
 .btn-primary {
   background: var(--med-accent, #087f5b);
-  color: #ffffff;
+  color: var(--med-icon, #fff);
 }
 
 .btn-ghost {
-  background: #ffffff;
+  background: var(--med-surface, #fff);
   border: 1rpx solid var(--med-line, #dcdce1);
   color: var(--med-secondary, #636366);
 }

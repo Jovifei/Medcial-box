@@ -199,7 +199,10 @@ class _HomeMedicineAppState extends State<HomeMedicineApp> {
           ),
         ),
         _route('/audit', AuditPage(workflow: services.workflow!)),
-        _route('/archived-medicines', ArchivedMedicinesPage(workflow: services.workflow!)),
+        _route(
+          '/archived-medicines',
+          ArchivedMedicinesPage(workflow: services.workflow!),
+        ),
         _route('/release-notes', const ReleaseNotesPage()),
         _route('/plans/new', PlanFormPage(repository: services.plans!)),
         GoRoute(
@@ -368,9 +371,7 @@ class _HomeMedicineAppState extends State<HomeMedicineApp> {
         builder: (context, child) {
           // Cupertino 语义色/阶梯主题 + 字号档位在此注入；壳仍为 Material（过渡期），
           // Stage C 逐屏 Cupertino 化完成后整体切换 CupertinoApp。
-          final brightness = View.of(context)
-              .platformDispatcher
-              .platformBrightness;
+          final brightness = MediaQuery.platformBrightnessOf(context);
           return AnimatedBuilder(
             animation: fontScale,
             builder: (context, _) {

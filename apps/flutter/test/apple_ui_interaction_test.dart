@@ -223,7 +223,18 @@ void main() {
       await tester.enterText(find.byType(EditableText), '旅行包');
       await tester.pumpAndSettle();
       expect(find.text('合成常备药品'), findsOneWidget);
-      expect(find.text('此处 0盒 + 2毫升 + 未知'), findsOneWidget);
+      final amount = find.text('此处 0盒 + 2毫升 + 未知');
+      expect(amount, findsOneWidget);
+      final chevron = find.descendant(
+        of: find.ancestor(of: amount, matching: find.byType(InkWell)).first,
+        matching: find.byIcon(CupertinoIcons.chevron_forward),
+      );
+      expect(
+        tester.getTopRight(amount).dx,
+        closeTo(tester.getTopLeft(chevron).dx - 5, .1),
+        reason: '换行后的数量与单行数量共用箭头前的右边线',
+      );
+      expect(tester.widget<Text>(amount).textAlign, TextAlign.end);
       final toggle = find.byKey(const ValueKey('places-normal'));
       expect(tester.getSize(toggle).height, greaterThanOrEqualTo(48));
       await tester.tap(toggle);
@@ -247,6 +258,8 @@ void main() {
     final fixture = _CabinetFixture();
     addTearDown(fixture.api.close);
     await _mount(tester, fixture.page);
+    final family = tester.getSemantics(find.byKey(const Key('cabinet-family')));
+    expect(family.label, '小家的药箱');
     final low = find.byKey(const ValueKey('risk-lowStock'));
     expect(find.descendant(of: low, matching: find.text('1')), findsOneWidget);
     await tester.tap(low);

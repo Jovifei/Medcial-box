@@ -47,12 +47,12 @@ function medicine(overrides = {}) {
   };
 }
 
-test("app navigation exposes three tabs including medication plans", () => {
+test("app navigation exposes three tabs including pending", () => {
   const config = JSON.parse(fs.readFileSync(appJsonPath, "utf8"));
-  assert.deepEqual(config.tabBar.list.map((item) => item.text), ["药箱", "用药计划", "我的"]);
+  assert.deepEqual(config.tabBar.list.map((item) => item.text), ["药箱", "关注", "我的"]);
   assert.deepEqual(config.tabBar.list.map((item) => item.pagePath), [
     "pages/index/index",
-    "pages/medication-plans/medication-plans",
+    "pages/pending/pending",
     "pages/mine/mine",
   ]);
 });

@@ -8,8 +8,8 @@
     <view class="hint" wx:if="{{coverPhotoError !== ''}}">{{coverPhotoError}}</view>
 
     <view class="hero-header">
-      <view class="med-name">{{name}}</view>
-      <view class="hero-edit-link" bindtap="onToggleMore">{{moreExpanded ? '收起更多' : '更多'}} ›</view>
+      <view class="med-name {{name.length > 9 ? 'med-name-long' : ''}}">{{name}}</view>
+      <view class="hero-edit-link" aria-role="button" bindtap="onToggleMore">{{moreExpanded ? '收起更多' : '更多'}} ›</view>
     </view>
     <view class="med-spec">{{specText}}</view>
     <view class="tag-row" wx:if="{{displayTags.length > 0}}">
@@ -28,9 +28,17 @@
       <view class="detail-attention-copy">{{item.text}}</view>
     </view>
     <view class="detail-summary">
-      <view class="detail-metric">
-        <view class="detail-metric-label">当前余量</view>
+      <view class="detail-metric {{summaryQuantity.length > 6 ? 'quantity-wide' : ''}}">
+        <view class="detail-metric-label"><image class="metric-icon" src="/assets/ui/low_stock.png" aria-hidden="true" />当前余量</view>
         <view class="detail-metric-value">{{summaryQuantity}}</view>
+      </view>
+      <view class="detail-metric">
+        <view class="detail-metric-label"><image class="metric-icon" src="/assets/ui/pin.png" aria-hidden="true" />存放位置</view>
+        <view class="detail-metric-value">{{summaryLocations}}</view>
+      </view>
+      <view class="detail-metric">
+        <view class="detail-metric-label"><image class="metric-icon" src="/assets/ui/expiry_due.png" aria-hidden="true" />在库批次</view>
+        <view class="detail-metric-value">{{summaryBatches}} 批</view>
       </view>
       <view class="detail-metric">
         <view class="detail-metric-label">最早已知截止日期</view>
@@ -46,21 +54,24 @@
       <view class="link-btn" bindtap="onTapAddBatch">＋ 新增一份库存</view>
     </view>
     <view wx:if="{{batches.length === 0}}" class="hint">暂无库存记录，可新增一份库存。</view>
-    <view wx:for="{{batches}}" wx:key="id" class="batch-card" bindtap="onTapEditBatch" data-id="{{item.id}}">
+    <view wx:for="{{batches}}" wx:key="id" class="batch-card" bindtap="onTapEditBatch" data-id="{{item.id}}" aria-role="button" aria-label="编辑{{item.place}}的库存批次">
       <view class="row">
-        <view class="batch-title">{{item.title}}</view>
+        <view class="batch-title">{{item.title}} <text class="batch-edit-hint">编辑 ›</text></view>
         <view class="badge badge-{{item.state}}">{{item.expiryText}}</view>
       </view>
-      <view class="batch-line">数量：{{item.quantityText}}</view>
+      <view class="batch-facts">
+        <view class="batch-fact"><text class="fact-label">位置</text>{{item.place}}</view>
+        <view class="batch-fact"><text class="fact-label">余量</text>{{item.quantity === 0 ? '0' + item.unitShort + ' · 已用完' : item.quantityText}}</view>
+        <view class="batch-fact"><text class="fact-label">包装效期</text>{{item.packageDate}}</view>
+      </view>
       <view class="batch-line">{{item.openingText}}</view>
-      <view class="batch-line">{{item.storageText}}</view>
       <view class="batch-line opening-warning" wx:if="{{item.needsOpeningInfo}}">开封期限待补充</view>
       <view class="batch-line" wx:if="{{item.confirmedText !== ''}}">{{item.confirmedText}}</view>
       <view class="batch-actions">
-        <view class="batch-action-link" data-id="{{item.id}}" catchtap="onAdjustQuantity">修改余量</view>
-      </view>
-      <view class="btn btn-ghost batch-action" wx:if="{{item.canMarkOpened}}" data-id="{{item.id}}" catchtap="onMarkOpened">
-        {{busyBatchId === item.id ? "保存中…" : "标记今天已开封"}}
+        <view class="batch-action-link" data-id="{{item.id}}" catchtap="onAdjustQuantity" aria-role="button">修改余量</view>
+        <view class="batch-action-link" aria-role="button" wx:if="{{item.canMarkOpened}}" data-id="{{item.id}}" catchtap="onMarkOpened">
+          {{busyBatchId === item.id ? "保存中…" : "标记今天已开封"}}
+        </view>
       </view>
       <view class="split-panel" wx:if="{{openingSplitBatchId === item.id}}" catchtap="noop">
         <view class="split-title">确认本次开封数量</view>
@@ -99,7 +110,6 @@
           <view class="btn btn-primary {{openingSplitBusy ? 'disabled' : ''}}" catchtap="onConfirmOpenSplit">{{openingSplitBusy ? "保存中…" : "确认拆分并标记开封"}}</view>
         </view>
       </view>
-      <view class="batch-edit-hint">点击编辑本批次 ›</view>
     </view>
   </view>
 
@@ -226,7 +236,23 @@
   <view class="detail-actions-spacer"></view>
 </view>
 
-<view class="quantity-mask" wx:if="{{quantityPanelId}}" bindtap="onTapQuantityMask"><view class="quantity-sheet" catchtap="noop" aria-role="dialog" aria-label="修改这份库存的余量"><view class="section-title">修改这份库存的余量</view><input class="input" type="digit" value="{{quantityPanelInput}}" bindinput="onQuantityPanelInput" placeholder="留空表示未知，0表示已用完" /><view class="btn btn-primary" bindtap="onSaveQuantityPanel">{{quantityPanelBusy ? "保存中…" : "保存余量"}}</view><view class="btn btn-ghost" bindtap="onCancelQuantityPanel">取消</view></view></view>
+<view class="quantity-mask{{quantityKeyboardHeight ? ' keyboard-open' : ''}}" style="bottom: {{quantityKeyboardHeight}}px" wx:if="{{quantityPanelId}}" bindtap="onTapQuantityMask">
+  <view class="quantity-sheet" catchtap="noop" aria-role="dialog" aria-label="修改批次余量">
+    <view class="section-title">修改批次余量</view>
+    <view>{{name}}</view>
+    <view class="hint">{{quantityContext}}</view>
+    <input class="input" type="digit" value="{{quantityPanelInput}}" bindinput="onQuantityPanelInput"
+      adjust-position="{{false}}" hold-keyboard="{{true}}" bindfocus="onQuantityKeyboard"
+      bindkeyboardheightchange="onQuantityKeyboard" bindblur="onQuantityKeyboard" placeholder="留空表示未知，0表示已用完" />
+    <view class="quantity-preview" aria-live="polite">{{quantityReentry ? "单位已变更，请重新输入数量" : quantityPreview}}</view>
+    <view wx:if="{{quantityChange}}">{{quantityChange}}</view>
+    <view class="quantity-actions">
+      <view class="btn btn-ghost" aria-role="button" bindtap="onCancelQuantityPanel">取消</view>
+      <view wx:if="{{quantityChange}}" class="btn btn-primary" aria-role="button" bindtap="onReviewQuantity">核对最新库存，继续编辑</view>
+      <view wx:elif="{{!quantityReentry}}" class="btn btn-primary" aria-role="button" bindtap="onSaveQuantityPanel">{{quantityPanelBusy ? "保存中…" : "保存余量"}}</view>
+    </view>
+  </view>
+</view>
 <view class="detail-footer">
   <view class="detail-actions"><view class="btn btn-ghost" bindtap="onAddLeafletPhoto">{{photoUploading ? '正在处理照片…' : '补拍'}}</view><view class="btn btn-primary" bindtap="onTapEditMedicine">编辑资料</view></view>
   <business-nav embedded="{{true}}" />

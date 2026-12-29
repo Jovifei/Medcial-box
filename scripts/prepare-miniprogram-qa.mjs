@@ -199,6 +199,35 @@ const reviewedSourceTrees = new Set([
   // G2 export recovery, explicit matched summaries and unit validation.
   // Reviewed against eca67cb1: same wx/fs inventory, routes and components.
   'e8a14402975454e733e779cd6fe670f3a4458f76',
+  // 药箱分位置查找、逐批核对与关注盘点。相对 e8a14402 未增加 wx、文件系统、路由和组件能力。
+  '1b564220542374c4e5e858dd237be55832d55670',
+  // 盘点恢复、已保存批次只读及位置提示。已核对 50 个模块，无新增 wx、文件、页面或组件能力。
+  'c7ef789ee68f3685b7921f2f370d08cc780139fb',
+  // 余量版本核对与按位置显示效期。对照 c7ef789e，50 个模块的微信、文件和依赖清单一致，路由与组件不变。
+  '6480f74bf8a84d96ed8bf71adb93ddc8b3c1fddc',
+  // MEDBOX-20261228-06：首页位置、录入布局和批次数量键盘避让。新增事件仅用于弹层高度。
+  'c0a39c41f351a9d95c1359d85725236468f2bcce',
+  // MEDBOX-20261228-07：关注页筛选数量与本地时间显示，不增加接口或事件。
+  'eedba50333592f181564731910afa4986a0f38fe',
+  // MEDBOX-20261229-01: local symbols, adaptive layout and saved stocktake count.
+  // 50 TS modules and 29 templates reviewed. No new platform or data capabilities.
+  '85ccbe931c4084e309cfe3a7bd846b29c06b1a0b',
+  // MEDBOX-20261229-02: shorter release summary and long labels. Same APIs and handlers.
+  'b99d49d003fe07a3430bbaff7219267e2e500af3',
+  // MEDBOX-20261229-03: render each location date as a unit, with the same handlers and APIs.
+  '6630076b1e781f99e3087f4adab647ab3c7bcc24',
+  // MEDBOX-20261229-05: display local stocktake time and toggle the inline guide only.
+  '3ac1caf81920809eaf5ac1983073bb94ffeb3083',
+  // MEDBOX-20261229-06: compact quantity editor above the keyboard, same actions and API.
+  'bd8c54b20b60ae76711d1647c6743b62d7f0136b',
+  // MEDBOX-20261229-07: separate session, network and server errors on login.
+  'c1b4e3b6fb32ecf0db81fb754f679e3c25328988',
+  // MEDBOX-20261229-09: native search edits, explicit reset and loopback sign-in guidance only.
+  '1cbe7eee0163d6b8662af119b21c90ce4f719286',
+  // MEDBOX-20261229-10: align long quantities and the disclosure at narrow widths, styles and tests only.
+  '9d11f1e61669e388feae1eebeb8b09e1e0416645',
+  // MEDBOX-20261229-11: reconcile native search edits on confirm and blur, no new API.
+  '1dc3811c56ca80ea1a2350891f11053d73f03162',
 ]);
 const reviewedComponents = new Map([
   ['business-nav', 'components/business-nav/business-nav'],
@@ -372,8 +401,13 @@ export async function prepareQa({
       assertReviewedViewTags(text, name);
       text = text.replace(/open-type=["']share["']/g, 'disabled="true"');
       if (/<(?:web-view|camera|video|audio|live-player|live-pusher|map|ad|wxs|import|include)\b|open-type\s*=|https?:|wss?:/i.test(text)) throw new Error('Unreviewed view-layer capability: ' + name);
-      text = text.replace(/(<image\b[^>]*\bsrc=)(["'])(.*?)\2/g, '$1"/qa/synthetic.png"');
-      generated.set(name, '<view class="qa-only-banner">QA 合成内存沙盒 · 不上传/不发布 · 重编译即清空</view>\n' + text);
+      // Only literal UI symbols and the bundled logo survive. All data-bound photos stay synthetic.
+      text = text.replace(/(<image\b[^>]*\bsrc=)(["'])(.*?)\2/g, (tag, prefix, _, src) =>
+        (src === '/assets/jf-logo.png' || /^\/assets\/ui\/[a-zA-Z_-]+\.png$/.test(src)) && originals.has(src.slice(1))
+          ? tag : prefix + '"/qa/synthetic.png"');
+      // Components have isolated styles. Inject the permanent warning only once on their host page.
+      const component = reviewedComponentSources.has(name.replace(/\.wxml$/, '.ts'));
+      generated.set(name, component ? text : '<view class="qa-only-banner">QA 合成内存沙盒 · 不上传/不发布 · 重编译即清空</view>\n' + text);
     } else if (name.endsWith('.wxss')) {
       if (/url\s*\(/i.test(bytes.toString())) throw new Error('Unreviewed style resource URL: ' + name);
       generated.set(name, bytes);
@@ -401,7 +435,7 @@ export async function prepareQa({
     wxInventory: [...new Set(inventory.flatMap(item => item.wx))].sort(),
     fsInventory: [...new Set(inventory.flatMap(item => item.fs))].sort(),
     transport: 'in-process synthetic dispatch; ZERO native network',
-    viewTransforms: ['Every image src uses bundled qa/synthetic.png (synthetic rendering only)',
+    viewTransforms: ['Bundled static UI symbols and logo only; all other images use qa/synthetic.png',
       'Share buttons disabled; Page share handlers removed and share menu hidden', 'Persistent red QA banner on every page'],
   };
   generated.set('project.config.json', JSON.stringify(project, null, 2) + '\n');

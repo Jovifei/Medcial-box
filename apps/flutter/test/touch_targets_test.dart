@@ -50,7 +50,10 @@ Map<String, Object?> _medicineJson(
   ],
 };
 
-ApiClient _cabinetApi() => ApiClient(
+ApiClient _cabinetApi({
+  String Function()? stockName,
+  List<Map<String, Object?>>? medicines,
+}) => ApiClient(
   baseUrl: 'https://synthetic.invalid',
   tokenProvider: () async => 'synthetic-token',
   client: MockClient((request) async {
@@ -67,11 +70,18 @@ ApiClient _cabinetApi() => ApiClient(
         });
       case '/api/v1/medicines':
         return _json({
-          'medicines': [
-            _medicineJson('normal', '合成常备药品', 'normal', knownDate: true),
-            _medicineJson('low', '合成库存不足药品', 'low', knownDate: true),
-            _medicineJson('unknown', '合成很长药品名称用于验证大字号完整阅读', 'normal'),
-          ],
+          'medicines':
+              medicines ??
+              [
+                _medicineJson(
+                  'normal',
+                  stockName?.call() ?? '合成常备药品',
+                  'normal',
+                  knownDate: true,
+                ),
+                _medicineJson('low', '合成库存不足药品', 'low', knownDate: true),
+                _medicineJson('unknown', '合成很长药品名称用于验证大字号完整阅读', 'normal'),
+              ],
         });
       default:
         throw StateError('Unexpected synthetic request ${request.url}');
@@ -112,6 +122,157 @@ Future<void> _mountCabinet(
 }
 
 void main() {
+  testWidgets('常规字号的录入按钮位于标题栏，不拦截库存行的点击', (tester) async {
+    final api = _cabinetApi();
+    addTearDown(api.close);
+    await _mountCabinet(tester, api, width: 384);
+
+    final list = tester.getRect(find.byType(ListView).first);
+    final entry = tester.getRect(find.byKey(const Key('cabinet-add')));
+    expect(entry.bottom, lessThanOrEqualTo(list.top));
+    expect(entry.height, greaterThanOrEqualTo(48));
+    expect(entry.width, greaterThanOrEqualTo(48));
+    expect(find.text('药箱'), findsOneWidget);
+    expect(find.text('录入').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('位置、过期筛选和展开行按同一批次显示，待核对归入需要关注', (tester) async {
+    final api = _cabinetApi(
+      medicines: [
+        {
+          ..._medicineJson('multi', '合成双位置', 'normal'),
+          'batches': [
+            {
+              'id': 'bad',
+              'quantity': 1,
+              'unit': 'box',
+              'storageLocation': '卧室',
+              'managementExpiryDate': '2026-01-01',
+              'managementExpiryState': {'state': 'expired'},
+            },
+            {
+              'id': 'good',
+              'quantity': 6,
+              'unit': 'box',
+              'storageLocation': '客厅',
+              'managementExpiryDate': '2028-12-01',
+              'managementExpiryState': {'state': 'ok'},
+            },
+          ],
+        },
+        {
+          ..._medicineJson('unknown', '余量未填', 'unknown'),
+          'batches': [
+            {
+              'id': 'other',
+              'quantity': null,
+              'unit': 'box',
+              'storageLocation': '书房',
+              'managementExpiryDate': '2028-12-01',
+              'managementExpiryState': {'state': 'ok'},
+            },
+          ],
+        },
+      ],
+    );
+    addTearDown(api.close);
+    await _mountCabinet(tester, api);
+    expect(find.text('其他库存'), findsNothing);
+    expect(find.text('2 项'), findsOneWidget);
+    expect(find.textContaining('卧室 / 客厅'), findsOneWidget);
+    expect(find.text('最早 2026-01-01 · 卧室'), findsOneWidget);
+    void checkSmallText(Color text, Color background) {
+      final foreground = Color.alphaBlend(text, background).computeLuminance();
+      final surface = background.computeLuminance();
+      final ratio = (foreground + .05) / (surface + .05);
+      expect(ratio < 1 ? 1 / ratio : ratio, greaterThanOrEqualTo(4.5));
+    }
+
+    checkSmallText(
+      tester.widget<Text>(find.textContaining('共 2 种')).style!.color!,
+      CupertinoColors.white,
+    );
+    checkSmallText(
+      tester.widget<Text>(find.text('共 2 处')).style!.color!,
+      CupertinoColors.secondarySystemBackground.color,
+    );
+    await tester.enterText(find.byType(CupertinoSearchTextField), '客厅');
+    await tester.pumpAndSettle();
+    expect(find.text('此处 6盒'), findsOneWidget);
+    expect(find.text('最早 2028-12-01'), findsOneWidget);
+    expect(find.textContaining('卧室另有已过期批次'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('places-multi')));
+    await tester.pumpAndSettle();
+    expect(find.text('已过期 · 2026-01-01'), findsOneWidget);
+    expect(find.text('1盒'), findsOneWidget);
+    expect(find.text('6盒'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('risk-expired')));
+    await tester.pumpAndSettle();
+    expect(find.text('合成双位置'), findsNothing);
+    await tester.enterText(find.byType(CupertinoSearchTextField), '卧室');
+    await tester.pumpAndSettle();
+    final badge = tester.widget<Badge>(find.byType(Badge).first);
+    checkSmallText(badge.textColor!, badge.backgroundColor!);
+    expect(find.text('此处 1盒'), findsOneWidget);
+    expect(find.text('最早 2026-01-01'), findsOneWidget);
+  });
+
+  testWidgets('回到前台只刷新可见药箱，保留搜索并等待上层编辑结束', (tester) async {
+    var reads = 0;
+    final api = _cabinetApi(stockName: () => '常备药品 ${++reads}');
+    addTearDown(api.close);
+    await _mountCabinet(tester, api);
+    final search = find.byType(CupertinoSearchTextField);
+    await tester.enterText(search, '常备');
+    await tester.pumpAndSettle();
+    expect(find.text('常备药品 1'), findsOneWidget);
+
+    Future<void> resume({bool fromBackground = true}) async {
+      for (final state in [
+        AppLifecycleState.inactive,
+        if (fromBackground) ...[
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+        ],
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+    }
+
+    await resume(fromBackground: false);
+    expect(reads, 1);
+    await resume();
+    expect(reads, 2);
+    expect(find.text('常备药品 2'), findsOneWidget);
+    expect(
+      tester.widget<CupertinoSearchTextField>(search).controller!.text,
+      '常备',
+    );
+
+    final editor = showDialog<void>(
+      context: tester.element(search),
+      builder: (_) => const AlertDialog(content: TextField()),
+    );
+    await tester.pumpAndSettle();
+    final field = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(field, '未保存的数量');
+    await resume();
+    expect(reads, 2);
+    expect(find.text('未保存的数量'), findsOneWidget);
+    Navigator.pop(tester.element(field));
+    await editor;
+    await tester.pumpAndSettle();
+    expect(reads, 3);
+    expect(find.text('常备药品 3'), findsOneWidget);
+  });
+
   testWidgets('搜索清除按钮 ≥44x44、图标位置与原状一致且仍清除搜索', (tester) async {
     final api = _cabinetApi();
     addTearDown(api.close);
@@ -122,6 +283,14 @@ void main() {
 
     final clear = find.byKey(const Key('cabinet-search-clear'));
     expect(clear, findsOneWidget);
+    for (final label in ['清除搜索', '清除全部筛选']) {
+      final button = find.bySemanticsLabel(label);
+      expect(button, findsOneWidget);
+      expect(
+        tester.getSemantics(button),
+        isSemantics(label: label, isButton: true, hasTapAction: true),
+      );
+    }
     expect(tester.getSize(clear).width, greaterThanOrEqualTo(44));
     expect(tester.getSize(clear).height, greaterThanOrEqualTo(44));
 
@@ -167,6 +336,10 @@ void main() {
     final api = _cabinetApi();
     addTearDown(api.close);
     await _mountCabinet(tester, api, width: 320, scale: 2);
+    expect(
+      tester.getBottomRight(find.byKey(const Key('cabinet-add'))).dy,
+      lessThanOrEqualTo(tester.getTopLeft(find.byType(ListView).first).dy),
+    );
 
     await tester.enterText(find.byType(CupertinoSearchTextField), '客厅');
     await tester.pumpAndSettle();

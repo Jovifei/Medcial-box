@@ -466,6 +466,23 @@ test("real PostgreSQL: isolated migrations, CRUD, privacy and deterministic cont
         items: [{ batchId: openedBatch.id, version: changed.version, outcome: "unchanged" }],
       }), 404);
 
+      // A second client must see the saved quantity and cannot overwrite a resolved line.
+      const accepted = status(await request(member, "POST", `/families/stocktakes/${firstSession.id}/items`, {
+        items: [{ batchId: openedBatch.id, version: changed.version, outcome: "adjusted", quantity: 7 }],
+      }), 200);
+      assert.equal(accepted.results[0].outcome, "saved");
+      const resumed = status(await request(owner, "GET", "/families/stocktakes/current"), 200).stocktake;
+      const resolved = resumed.items.find((item) => item.batchId === openedBatch.id);
+      assert.equal(resolved.quantity, 7);
+      assert.equal(resolved.storageLocation, changed.storageLocation);
+      const duplicate = status(await request(owner, "POST", `/families/stocktakes/${firstSession.id}/items`, {
+        items: [{ batchId: openedBatch.id, version: resolved.version, outcome: "empty" }],
+      }), 200);
+      assert.equal(duplicate.results[0].outcome, "conflict");
+      const protectedRow = status(await request(member, "GET", "/families/stocktakes/current"), 200)
+        .stocktake.items.find((item) => item.batchId === openedBatch.id);
+      assert.deepEqual(protectedRow, resolved);
+
       const secondSession = status(await request(owner, "POST", "/families/stocktakes"), 201).stocktake;
       const current = status(await request(owner, "GET", `/medicines/${med.id}`), 200).batches.find((entry) => entry.id === openedBatch.id);
       const saved = status(await request(owner, "POST", `/families/stocktakes/${secondSession.id}/items`, {
@@ -474,6 +491,7 @@ test("real PostgreSQL: isolated migrations, CRUD, privacy and deterministic cont
       assert.equal(saved.results[0].outcome, "saved");
       const afterHandle = status(await request(owner, "GET", `/medicines/${med.id}`), 200);
       assert.equal(afterHandle.batches.find((entry) => entry.id === openedBatch.id).dispositionStatus, "handled");
+      assert.equal(afterHandle.batches.find((entry) => entry.id === openedBatch.id).quantity, 7);
       assert.equal(afterHandle.stockStatus.state, "low");
       const completed = status(await request(owner, "POST", `/families/stocktakes/${secondSession.id}/complete`), 200);
       assert.equal(completed.completed, true);

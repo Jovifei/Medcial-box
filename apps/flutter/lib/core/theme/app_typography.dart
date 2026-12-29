@@ -9,7 +9,7 @@ abstract final class AppType {
   static const largeTitle = TextStyle(
     fontFamily: family,
     fontSize: 28,
-    fontWeight: FontWeight.w400,
+    fontWeight: FontWeight.w700,
     height: 1.12,
   );
   static const title1 = TextStyle(
@@ -83,7 +83,7 @@ abstract final class AppType {
         titleMedium: title3.copyWith(color: label),
         titleSmall: headline.copyWith(color: label),
         bodyLarge: body.copyWith(color: label),
-        bodyMedium: body.copyWith(color: secondaryLabel),
+        bodyMedium: body.copyWith(color: label),
         bodySmall: footnote.copyWith(color: secondaryLabel),
         labelLarge: headline.copyWith(color: label),
         labelMedium: footnote.copyWith(color: secondaryLabel),

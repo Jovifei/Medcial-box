@@ -1,15 +1,27 @@
-.page { padding-bottom: 60rpx; }
-.home-header { padding: 18rpx 4rpx 24rpx; }
-.title { font-size: 38rpx; font-weight: 700; }
-.subtitle { margin-top: 8rpx; color: var(--med-secondary, #636366); font-size: 22rpx; line-height: 1.55; }
-.error-card { border-color: var(--med-danger-line, #efc8c3); background: var(--med-danger-tint, #fff0ee); }
-.empty-card { margin-top: 18rpx; padding: 38rpx 24rpx; border: 1rpx dashed var(--med-line, #dcdce1); border-radius: 20rpx; background: #fff; text-align: center; }
-.empty-mark { margin-bottom: 12rpx; color: var(--med-accent, #087f5b); font-size: 56rpx; }
-.pending-card { padding: 24rpx; }
-.pending-type { display: inline-block; padding: 6rpx 12rpx; border-radius: 999rpx; background: var(--med-danger-tint, #fff0ee); color: var(--med-danger, #b42318); font-size: 20rpx; }
-.pending-name { margin-top: 12rpx; font-size: 28rpx; font-weight: 700; }
-.pending-label { margin-top: 8rpx; color: var(--med-secondary, #636366); font-size: 23rpx; line-height: 1.55; }
-.pending-date { margin-top: 6rpx; color: var(--med-secondary, #636366); font-size: 21rpx; }
-.footnote { margin: 22rpx 8rpx; }
-
-.pending-collapse { min-height: 48px; display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; }
+.page { padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+.risk-strip { margin-bottom: 14px; }
+.stocktake-header, .attention-row { display: flex; align-items: center; gap: 10px; }
+.stocktake-header { justify-content: space-between; flex-wrap: wrap; font-size: 17px; font-weight: 650; }
+.stocktake-saved { margin: 10px 0 6px; color: var(--med-secondary); font-size: 14px; }
+.stocktake-action { display: flex; align-items: center; justify-content: center; min-height: 48px; margin-top: 10px; border-top: 1rpx solid var(--med-line); color: var(--med-link); font-size: 16px; font-weight: 600; gap: 7px; }
+.stocktake-check { width: 16px; height: 16px; border-radius: 4px; background: var(--med-accent); display: flex; justify-content: center; align-items: center; }
+.stocktake-check::before { content: ""; height: 8px; width: 4px; transform: rotate(45deg); margin-top: -2px; border: solid var(--med-icon); border-width: 0 2px 2px 0; }
+.stocktake-overview { padding-bottom: 4px; }
+.attention-list { background: var(--med-surface); border-radius: 17px; padding: 16px 16px 0; margin: 14px 0; }
+.attention-list .section-title { margin-bottom: 2px; }
+.attention-row { padding: 14px 0; min-height: 48px; border-bottom: 1rpx solid var(--med-line); box-sizing: border-box; }
+.attention-row:last-child { border: none; }
+.attention-row:active, .stocktake-action:active { opacity: .6; }
+.attention-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pending-symbol { flex: none; display: flex; }
+.pending-symbol .risk-icon { width: 22px; height: 22px; }
+.pending-name { font-size: 16px; font-weight: 600; }
+.pending-label, .pending-date { margin-top: 4px; color: var(--med-secondary); font-size: 13px; }
+.pending-type { color: var(--med-secondary); font-size: 13px; max-width: 40%; }
+.pending-card { border-top: 1rpx solid var(--med-line); padding-top: 12px; }
+.pending-collapse { min-height: 48px; display: flex; align-items: center; margin-bottom: 0; }
+.error-card { background: var(--med-danger-tint); }
+.empty-card { padding: 24px 16px; border-radius: 17px; background: var(--med-surface); }
+.empty-mark, .empty-card .section-title, .empty-card .hint { text-align: center; }
+.empty-mark { color: var(--med-secondary); margin-bottom: 8px; font-size: 22px; }
+.footnote { font-size: 12px; margin: 20px 4px; }

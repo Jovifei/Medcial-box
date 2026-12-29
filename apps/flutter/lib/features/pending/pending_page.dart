@@ -1,7 +1,16 @@
+import 'package:flutter/cupertino.dart'
+    show
+        CupertinoIcons,
+        CupertinoColors,
+        CupertinoButton,
+        CupertinoNavigationBarBackButton;
+
+import '../../core/widgets/health_ui.dart';
+import '../../core/theme/app_colors.dart';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_typography.dart';
 import '../medicine/medicine_inventory_state.dart';
 import '../../models/medicine_models.dart';
@@ -10,6 +19,13 @@ import '../../data/api_client.dart';
 import '../../core/widgets/apple_screen.dart';
 import '../../data/api_workflow_repository.dart';
 import '../../data/app_services.dart';
+
+StockSignal _signal(Map<String, dynamic> item) => switch (item['type']) {
+  'expired' => StockSignal.expired,
+  'expiry_due' => StockSignal.due,
+  'low_stock' => StockSignal.low,
+  _ => StockSignal.check,
+};
 
 class PendingPage extends StatefulWidget {
   const PendingPage({
@@ -165,12 +181,7 @@ class _PendingPageState extends State<PendingPage> {
     }
   }
 
-  String _category(Map<String, dynamic> item) => switch (item['type']) {
-    'expired' => '已过期',
-    'expiry_due' => '临期',
-    'low_stock' => '低库存',
-    _ => '待核对',
-  };
+  String _category(Map<String, dynamic> item) => _signal(item).label;
 
   Widget _progress() {
     final items = (stocktake?['items'] as List?) ?? const [];
@@ -186,6 +197,9 @@ class _PendingPageState extends State<PendingPage> {
           Text('已保存 $saved / ${items.length} 批', style: AppType.callout),
           if (items.isNotEmpty)
             LinearProgressIndicator(
+              minHeight: 6,
+              borderRadius: BorderRadius.circular(3),
+              color: AppSemanticColors.systemBlue,
               value: saved / items.length,
               semanticsLabel: '已保存批次进度',
             ),
@@ -208,65 +222,32 @@ class _PendingPageState extends State<PendingPage> {
         .whereType<String>()
         .toSet()
         .length;
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '需关注 ${count('全部')} 种',
-            style: Theme.of(context).textTheme.titleLarge,
+    final total = count('全部');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          group == '全部' ? '需关注 $total 种' : '需关注 ${count(group)} / $total 种',
+          style: AppType.largeTitle.copyWith(
+            color: CupertinoColors.label.resolveFrom(context),
           ),
-          const SizedBox(height: 8),
-          LayoutBuilder(
-            builder: (context, size) {
-              final columns =
-                  size.maxWidth >=
-                      4 * (MediaQuery.textScalerOf(context).scale(13) * 3 + 20)
-                  ? 4
-                  : 2;
-              return Wrap(
-                children: [
-                  for (final name in ['已过期', '临期', '低库存', '待核对'])
-                    SizedBox(
-                      width: size.maxWidth / columns,
-                      child: Semantics(
-                        selected: group == name,
-                        child: TextButton(
-                          key: ValueKey('attention-$name'),
-                          onPressed: () => setState(
-                            () => group = group == name ? '全部' : name,
-                          ),
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size(48, 48),
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                          ),
-                          child: Column(
-                            children: [
-                              Text(
-                                '${count(name)}',
-                                style: AppType.title2.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              Text(
-                                name,
-                                style: AppType.subhead.copyWith(
-                                  decoration: group == name
-                                      ? TextDecoration.underline
-                                      : null,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              );
-            },
+        ),
+        const SizedBox(height: 16),
+        StockSignalStrip(
+          items: [
+            for (final signal in StockSignal.values)
+              (
+                signal: signal,
+                count: count(signal.label),
+                selected: group == signal.label,
+                key: ValueKey('attention-${signal.label}'),
+              ),
+          ],
+          onSelect: (signal) => setState(
+            () => group = group == signal.label ? '全部' : signal.label,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -277,10 +258,10 @@ class _PendingPageState extends State<PendingPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: appleAppBar(
-      widget.restockOnly ? '补货清单' : '待处理事项',
+      widget.restockOnly ? '补货清单' : '关注',
       leading: widget.onBack == null
           ? null
-          : BackButton(onPressed: widget.onBack),
+          : CupertinoNavigationBarBackButton(onPressed: widget.onBack),
     ),
     body: AnimatedBuilder(
       animation: widget.services.medicines!,
@@ -288,12 +269,14 @@ class _PendingPageState extends State<PendingPage> {
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 6, 18, 24),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
           children: [
             if (failure != null) ...[
               const SizedBox(height: 10),
               AppCard(
-                color: const Color(0xFFFFF2ED),
+                color: AppSemanticColors.dangerLabel
+                    .resolveFrom(context)
+                    .withValues(alpha: .1),
                 child: Text(friendlyApiError(failure!)),
               ),
             ],
@@ -312,7 +295,9 @@ class _PendingPageState extends State<PendingPage> {
                           Expanded(
                             child: Text(
                               '家庭盘点',
-                              style: Theme.of(context).textTheme.titleLarge,
+                              style: AppType.title3.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                           TextButton(
@@ -336,17 +321,33 @@ class _PendingPageState extends State<PendingPage> {
                         Text(item['message'] as String? ?? '已到盘点时间'),
                       if (stocktake != null) _progress(),
                       const SizedBox(height: 10),
-                      PrimaryButton(
-                        label: stocktake == null ? '开始盘点' : '继续盘点',
-                        icon: Icons.fact_check_outlined,
+                      CupertinoButton(
+                        minimumSize: const Size(48, 48),
+                        padding: EdgeInsets.zero,
                         onPressed: openingStocktake || failure != null
                             ? null
                             : _openStocktake,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(
+                              CupertinoIcons.checkmark_square_fill,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                stocktake == null ? '开始盘点' : '继续盘点',
+                                style: AppType.headline,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 20),
                 _PendingItems(
                   items: pending
                       .where(
@@ -369,6 +370,7 @@ class _PendingPageState extends State<PendingPage> {
               onDelete: _deleteRestock,
             ),
             if (!widget.restockOnly) ...[
+              const SizedBox(height: 12),
               AppCard(
                 child: ExpansionTile(
                   tilePadding: EdgeInsets.zero,
@@ -383,9 +385,16 @@ class _PendingPageState extends State<PendingPage> {
                   ],
                 ),
               ),
-              const Padding(
-                padding: EdgeInsets.all(12),
-                child: Text('库存记录仅供核对，不代表药品适合服用。', style: AppType.subhead),
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(
+                  '库存记录仅供核对，不代表药品适合服用。',
+                  style: AppType.subhead.copyWith(
+                    color: AppSemanticColors.cabinetSecondary.resolveFrom(
+                      context,
+                    ),
+                  ),
+                ),
               ),
             ],
           ],
@@ -408,7 +417,10 @@ class _PendingPageState extends State<PendingPage> {
             ListTile(
               title: Text(entry.$2),
               trailing: settings?.stocktakeInterval == entry.$1
-                  ? const Icon(Icons.check, color: AppColors.leaf)
+                  ? Icon(
+                      CupertinoIcons.check_mark,
+                      color: AppSemanticColors.cabinetLink.resolveFrom(context),
+                    )
                   : null,
               onTap: () => Navigator.pop(sheetContext, entry.$1),
             ),
@@ -434,19 +446,36 @@ class _PendingItems extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('需关注的事项', style: Theme.of(context).textTheme.titleSmall),
+        Text(
+          '提醒明细',
+          style: AppType.headline.copyWith(
+            color: CupertinoColors.label.resolveFrom(context),
+          ),
+        ),
         if (items.isEmpty)
           const Padding(
             padding: EdgeInsets.only(top: 8),
             child: Text('目前没有需要处理的记录。'),
           )
         else
-          for (final item in items)
+          for (final item in items) ...[
+            if (item != items.first) const Divider(indent: 48),
             ListTile(
+              leading: Icon(
+                _signal(item).icon,
+                color: _signal(item).tint,
+                size: 23,
+              ),
+              titleTextStyle: AppType.headline.copyWith(
+                color: CupertinoColors.label.resolveFrom(context),
+              ),
+              subtitleTextStyle: AppType.subhead.copyWith(
+                color: AppSemanticColors.cabinetSecondary.resolveFrom(context),
+              ),
               contentPadding: EdgeInsets.zero,
               title: Text(item['medicineName'] as String? ?? '家庭药箱'),
               subtitle: Text(item['message'] as String? ?? '请核对'),
-              trailing: const Icon(Icons.chevron_right),
+              trailing: const Icon(CupertinoIcons.chevron_forward, size: 16),
               onTap: () async {
                 final id = item['medicineId'] as String?;
                 if (id == null && item['action'] == 'stocktake') {
@@ -460,6 +489,7 @@ class _PendingItems extends StatelessWidget {
                 }
               },
             ),
+          ],
       ],
     ),
   );
@@ -517,9 +547,11 @@ class _RestockSection extends StatelessWidget {
             );
           }),
         if (items.any((item) => item['status'] == 'needed'))
-          const Text(
+          Text(
             '标记已购买不会增加库存；收到新药后请通过“新增批次”入库。',
-            style: TextStyle(color: AppColors.muted),
+            style: TextStyle(
+              color: AppSemanticColors.cabinetSecondary.resolveFrom(context),
+            ),
           ),
       ],
     ),

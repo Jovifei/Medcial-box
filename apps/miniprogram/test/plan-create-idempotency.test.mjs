@@ -17,7 +17,7 @@ function fixture() {
     createMedicationPlan:async p=>{posts.push(structuredClone(p));return create(p);},
   }};
   const modules={'../../services/api':apiModule,'../../services/auth':{ensureLoggedIn:()=>login()},'../../services/session-scope':scope};
-  const wx={getStorageSync:k=>structuredClone(storage.get(k)),setStorageSync:(k,v)=>{if(failWrite)throw Error('disk full');storage.set(k,structuredClone(v));},removeStorageSync:k=>{if(failRemove || (failDraftRemove && k.startsWith('plan-create-draft:')))throw Error('cleanup failed');storage.delete(k);},showToast:o=>toasts.push(o.title),switchTab:o=>navigations.push(o.url)};
+  const wx={getStorageSync:k=>structuredClone(storage.get(k)),setStorageSync:(k,v)=>{if(failWrite)throw Error('disk full');storage.set(k,structuredClone(v));},removeStorageSync:k=>{if(failRemove || (failDraftRemove && k.startsWith('plan-create-draft:')))throw Error('cleanup failed');storage.delete(k);},showToast:o=>toasts.push(o.title),redirectTo:o=>navigations.push(o.url)};
   function page(){return makePageContext(loadPage('pages/plan-create/plan-create.ts',{modules,wx}).definition);}
   async function ready(){const p=page();p.onLoad({});await flush();p.setData({medicineName:'合成药品',dosageText:'用户填写的记录',timeSlots:['08:00'],startDate:'2026-10-03'});return p;}
   return {ready,page,storage,posts,navigations,toasts,scope,setLogin:v=>{login=v;},setCreate:v=>{create=v;},setProfiles:v=>{profiles=v;},changeIdentity:()=>{generation++;},setFailWrite:v=>{failWrite=v;},setFailRemove:v=>{failRemove=v;},setFailDraftRemove:v=>{failDraftRemove=v;}};

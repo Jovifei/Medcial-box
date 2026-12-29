@@ -1,6 +1,7 @@
 import { api, ApiError, captureSessionIdentity, isCurrentSession } from "../../services/api";
 import { ensureLoggedIn } from "../../services/auth";
 import { parseQuantityByUnit } from "../../services/input-validation";
+import { localTimestamp, stocktakeProgress } from "../../services/inventory";
 import { quantityUnitShort } from "../../services/quantity-units";
 import type { QuantityUnit, StocktakeItemInput, StocktakeSession } from "../../services/api-types";
 
@@ -10,6 +11,7 @@ interface StocktakeViewItem {
   version: number;
   medicineId: string;
   medicineName: string;
+  storageLocation: string;
   quantity: number | null;
   unit: string;
   unitLabel: string;
@@ -22,7 +24,12 @@ interface StocktakeViewItem {
 
 interface StocktakePageData {
   stocktake: StocktakeSession | null;
+  startedLabel: string;
+  guideOpen: boolean;
   items: StocktakeViewItem[];
+  saved: number;
+  total: number;
+  progress: number;
   loading: boolean;
   submitting: boolean;
   errorMessage: string;
@@ -33,7 +40,10 @@ interface StocktakePageData {
 Page({
   data: {
     stocktake: null as StocktakeSession | null,
+    startedLabel: "",
+    guideOpen: false,
     items: [] as StocktakeViewItem[],
+    ...stocktakeProgress(),
     loading: true,
     submitting: false,
     errorMessage: "",
@@ -42,6 +52,7 @@ Page({
   },
   requestSeq: 0,
   displayedIdentity: null as ReturnType<typeof captureSessionIdentity> | null,
+  onToggleGuide(): void { this.setData({ guideOpen: !this.data.guideOpen }); },
   onShow(): void { void this.refresh(); },
   onHide(): void { ++this.requestSeq; },
   onUnload(): void { ++this.requestSeq; },
@@ -53,7 +64,7 @@ Page({
     const shown = this.displayedIdentity;
     if (shown === null || shown.generation !== identity.generation || shown.token !== identity.token) {
       this.displayedIdentity = identity;
-      this.setData({ stocktake: null, items: [], submitting: false, errorMessage: "" });
+      this.setData({ stocktake: null, startedLabel: "", items: [], ...stocktakeProgress(), submitting: false, errorMessage: "" });
     }
     const current = (): boolean => seq === this.requestSeq && isCurrentSession(identity);
     this.setData({ loading: true, errorMessage: "" });
@@ -98,19 +109,19 @@ Page({
           const medicine = medicinesById.get(item.medicineId);
           const batch = medicine?.batches.find((entry) => entry.id === item.batchId);
           if (batch === undefined) return { ...item, result: "not_found" as const };
-          return { ...item, version: batch.version, quantity: batch.quantity, unit: batch.unit };
+          return { ...item, version: batch.version, quantity: batch.quantity, unit: batch.unit, storageLocation: batch.storageLocation };
         }),
       };
       if (current()) this.applySession(refreshedSession);
     } catch (error) {
       if (!acceptFailure(error)) return;
       if (error instanceof ApiError && (error.statusCode === 401 || error.code === "UNAUTHENTICATED")) {
-        this.setData({ stocktake: null, items: [], submitting: false, loading: false });
+        this.setData({ stocktake: null, startedLabel: "", items: [], ...stocktakeProgress(), submitting: false, loading: false });
         wx.reLaunch({ url: "/pages/login/login" });
         return;
       }
       if (error instanceof ApiError && (error.code === "SESSION_SCOPE_CHANGED" || error.code === "FAMILY_NOT_FOUND")) {
-        this.setData({ stocktake: null, items: [], submitting: false, loading: false });
+        this.setData({ stocktake: null, startedLabel: "", items: [], ...stocktakeProgress(), submitting: false, loading: false });
         wx.reLaunch({ url: "/pages/family-entry/family-entry" });
         return;
       }
@@ -131,6 +142,7 @@ Page({
       version: item.version,
       medicineId: item.medicineId,
       medicineName: item.medicineName,
+      storageLocation: item.storageLocation?.trim() || "位置未填",
       quantity: item.quantity,
       unit: item.unit,
       unitLabel: quantityUnitShort(item.unit),
@@ -152,7 +164,8 @@ Page({
           adjustedQuantity: previous.get(item.batchId)!.adjustedQuantity,
         } : {}),
     })) ?? [];
-    this.setData({ stocktake, items });
+    const startedLabel = stocktake?.startedAt ? localTimestamp(new Date(stocktake.startedAt)) : "";
+    this.setData({ stocktake, startedLabel, items, ...stocktakeProgress(items) });
   },
 
   async onStart(): Promise<void> {
@@ -175,7 +188,7 @@ Page({
     const index = Number(event.currentTarget.dataset.index);
     const items = [...(this.data.items as StocktakeViewItem[])];
     const value = Number(event.detail.value);
-    if (!items[index]) return;
+    if (this.data.submitting || !items[index] || items[index].result === "saved" || items[index].result === "not_found") return;
     items[index] = { ...items[index], outcome: this.data.outcomeValues[value] ?? "deferred", outcomeIndex: value, result: "pending", resultLabel: "" };
     this.setData({ items });
   },
@@ -183,7 +196,7 @@ Page({
   onQuantityInput(event: { currentTarget: { dataset: { index?: string } }; detail: { value: string } }): void {
     const index = Number(event.currentTarget.dataset.index);
     const items = [...(this.data.items as StocktakeViewItem[])];
-    if (!items[index]) return;
+    if (this.data.submitting || !items[index] || items[index].result === "saved" || items[index].result === "not_found") return;
     items[index] = { ...items[index], adjustedQuantity: event.detail.value, outcome: "adjusted", outcomeIndex: 2, result: "pending", resultLabel: "" };
     this.setData({ items });
   },
@@ -216,13 +229,17 @@ Page({
     try {
       await ensureLoggedIn();
       if (!isCurrentSession(identity)) return;
-      const result = await api.submitStocktakeItems(session.id, payload);
+      const result = payload.length ? await api.submitStocktakeItems(session.id, payload) : { results: [] };
       if (!isCurrentSession(identity)) return;
       const conflicts = result.results.filter((item) => item.outcome !== "saved");
       if (conflicts.length > 0) {
         await this.refresh();
         if (!isCurrentSession(identity)) return;
-        this.setData({ errorMessage: `${conflicts.length} 个批次已被家人修改或已删除；其余项目已保存，请查看标记项。` });
+        if ((this.data.items as StocktakeViewItem[]).some(item => item.result === "conflict" || item.result === "not_found")) {
+          this.setData({ errorMessage: "批次已变更，请查看标记项。其余项目已保存。" });
+        } else {
+          wx.showToast({ title: "已同步家人保存的结果，请核对后完成", icon: "none" });
+        }
         return;
       }
       const completed = await api.completeStocktake(session.id);

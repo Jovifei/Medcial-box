@@ -6,7 +6,7 @@
 }
 
 .card {
-  background: #ffffff;
+  background: var(--med-surface, #fff);
   border-radius: 32rpx;
   border: 1rpx solid var(--med-line, #dcdce1);
   padding: 32rpx;
@@ -100,11 +100,11 @@
 
 .action-btn.primary {
   background: var(--med-accent, #087f5b);
-  color: #ffffff;
+  color: var(--med-icon, #fff);
 }
 
 .action-btn.ghost {
-  background: #ffffff;
+  background: var(--med-surface, #fff);
   border: 1rpx solid var(--med-line, #dcdce1);
   color: var(--med-accent, #087f5b);
 }
@@ -115,7 +115,7 @@
   margin-bottom: 24rpx;
   padding: 24rpx;
   border-radius: 24rpx;
-  background: #ffffff;
+  background: var(--med-surface, #fff);
   border: 1rpx solid var(--med-line, #dcdce1);
 }
 
@@ -243,11 +243,11 @@
 
 .btn-primary {
   background: var(--med-accent, #087f5b);
-  color: #ffffff;
+  color: var(--med-icon, #fff);
 }
 
 .btn-ghost {
-  background: #ffffff;
+  background: var(--med-surface, #fff);
   border: 1rpx solid var(--med-line, #dcdce1);
   color: var(--med-secondary, #636366);
 }
@@ -257,7 +257,7 @@
 }
 
 .leave-mask { position: fixed; z-index: 100; inset: 0; background: rgba(20,30,24,.42); display: flex; align-items: flex-end; }
-.leave-sheet { background: white; width: 100%; padding: 30rpx 28rpx calc(30rpx + env(safe-area-inset-bottom)); }
+.leave-sheet { background: var(--med-surface, #fff); width: 100%; padding: 30rpx 28rpx calc(30rpx + env(safe-area-inset-bottom)); }
 /* 系统分组卡与自适应按钮，避免大字/窄屏裁切。 */
 .page { padding: 16px 16px calc(24px + env(safe-area-inset-bottom)); }
 .card, .field { border: 0; border-radius: 12px; padding: 16px; }

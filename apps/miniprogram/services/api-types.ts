@@ -208,6 +208,7 @@ export interface StocktakeSession {
   startedAt: string;
   completedAt?: string | null;
   items: Array<{
+    storageLocation?: string | null;
     batchId: string;
     medicineId: string;
     medicineName: string;

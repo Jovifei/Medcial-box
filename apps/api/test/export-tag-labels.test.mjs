@@ -1,3 +1,4 @@
+import { inventoryPdfRows } from "../dist/services/pdf-export.js";
 // 导出结构化用途/人群标签（2026-10-25 修复批次）：
 // - Markdown 在药品元信息行渲染"用途标签/适用人群"中文文案；
 // - CSV/PDF 的"人群标签/用途标签"列输出中文标签而非英文枚举值；
@@ -108,4 +109,17 @@ test("prototype property names stay unknown labels in every export column", () =
   assert.match(markdown, /用途标签：constructor、toString、\\_\\_proto\\_\\_/);
   assert.match(markdown, /适用人群：constructor、toString、\\_\\_proto\\_\\_/);
   assert.doesNotMatch(renderCsvExport(snapshot), /function|native code|\[object Object\]/);
+});
+
+test("PDF translates structured inventory fields without translating names or changing CSV", () => {
+  const snapshot = snapshotWith({name:"box", tagSource:"manual", lowStockThreshold:{quantity:3, unit:"box"}});
+  const batch = snapshot.medicines[0].batches[0];
+  batch.afterOpeningLimit = {value:2, unit:"month", source:"合成依据"};
+  batch.dispositionStatus = "handled";
+  const [lines] = inventoryPdfRows(snapshot);
+  for (const text of ["药品：box","单位：粒","日期精度：仅到月","标签来源：手动","低库存阈值：3 盒",
+    "开封期限：2 个月（合成依据）","处理状态：已处理","核对状态：未核对"]) assert.ok(lines.includes(text), text);
+  const [row] = inventoryExportRows(snapshot);
+  assert.equal(row[EXPORT_COLUMNS.indexOf("单位")], "capsule");
+  assert.equal(row[EXPORT_COLUMNS.indexOf("处理状态")], "handled");
 });

@@ -4,13 +4,17 @@ import 'package:flutter/material.dart';
 Future<DateTime?> showExpiryDateWheelPicker(
   BuildContext context, {
   required DateTime initialDate,
+  bool monthOnly = false,
   Listenable? privacySignal,
   bool Function()? isCurrent,
 }) => showModalBottomSheet<DateTime>(
   context: context,
   useSafeArea: true,
   builder: (sheetContext) {
-    final wheel = _ExpiryDateWheelPicker(initialDate: initialDate);
+    final wheel = _ExpiryDateWheelPicker(
+      initialDate: initialDate,
+      monthOnly: monthOnly,
+    );
     if (privacySignal == null || isCurrent == null) return wheel;
     return AnimatedBuilder(
       animation: privacySignal,
@@ -74,9 +78,13 @@ String displayExpiryDate(String value) {
 }
 
 class _ExpiryDateWheelPicker extends StatefulWidget {
-  const _ExpiryDateWheelPicker({required this.initialDate});
+  const _ExpiryDateWheelPicker({
+    required this.initialDate,
+    required this.monthOnly,
+  });
 
   final DateTime initialDate;
+  final bool monthOnly;
 
   @override
   State<_ExpiryDateWheelPicker> createState() => _ExpiryDateWheelPickerState();
@@ -86,7 +94,7 @@ class _ExpiryDateWheelPickerState extends State<_ExpiryDateWheelPicker> {
   late DateTime selectedDate = DateTime(
     widget.initialDate.year,
     widget.initialDate.month,
-    widget.initialDate.day,
+    widget.monthOnly ? 1 : widget.initialDate.day,
   );
 
   @override
@@ -128,7 +136,9 @@ class _ExpiryDateWheelPickerState extends State<_ExpiryDateWheelPicker> {
               context: context,
               locale: const Locale('zh', 'CN'),
               child: CupertinoDatePicker(
-                mode: CupertinoDatePickerMode.date,
+                mode: widget.monthOnly
+                    ? CupertinoDatePickerMode.monthYear
+                    : CupertinoDatePickerMode.date,
                 dateOrder: DatePickerDateOrder.ymd,
                 initialDateTime: selectedDate,
                 onDateTimeChanged: (value) =>
@@ -167,6 +177,7 @@ class MedicineDateField extends StatelessWidget {
       final selected = await showExpiryDateWheelPicker(
         context,
         initialDate: expiryDateForPicker(controller.text),
+        monthOnly: precision == 'month',
         privacySignal: privacySignal,
         isCurrent: isCurrent,
       );
@@ -183,7 +194,10 @@ class MedicineDateField extends StatelessWidget {
       ),
       child: Text(
         key: valueKey,
-        controller.text.isEmpty ? '选择年月日' : displayExpiryDate(controller.text),
+        controller.text.isEmpty
+            ? (precision == 'month' ? '选择年月' : '选择年月日')
+            : displayExpiryDate(controller.text),
+        style: TextStyle(color: CupertinoColors.label.resolveFrom(context)),
       ),
     ),
   );

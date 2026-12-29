@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_surfaces.dart';
 import '../../core/widgets/apple_screen.dart';
@@ -125,9 +126,7 @@ class _BootGatePageState extends State<BootGatePage> {
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                     const SizedBox(height: 10),
-                    const Text(
-                      '正式使用需要可达的 HTTPS 服务；本机开发参数仅在开发文档中维护。',
-                    ),
+                    const Text('正式使用需要可达的 HTTPS 服务；本机开发参数仅在开发文档中维护。'),
                     if (kDebugMode) ...[
                       const SizedBox(height: 14),
                       SoftButton(
@@ -293,18 +292,21 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
             shrinkWrap: true,
             children: [
               AppCard(
-                color: accent.withValues(alpha: 0.10),
                 child: Column(
                   children: [
-                    Icon(CupertinoIcons.plus_square, size: 34, color: accent),
+                    const Icon(
+                      CupertinoIcons.plus_square_fill,
+                      size: 42,
+                      color: AppSemanticColors.systemBlue,
+                    ),
                     const SizedBox(height: 10),
-                    Text('家庭药箱', style: AppType.title3),
+                    Text('家庭药箱', style: AppType.largeTitle),
                     const SizedBox(height: 6),
                     Text(
                       '需要在已登录的小程序中确认，App 不会接触微信密码或 AppSecret。',
                       textAlign: TextAlign.center,
                       style: AppType.footnote.copyWith(
-                        color: CupertinoColors.secondaryLabel.resolveFrom(
+                        color: AppSemanticColors.cabinetSecondary.resolveFrom(
                           context,
                         ),
                       ),
@@ -340,8 +342,7 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
                         onPressed: _copyCode,
                       ),
                     const SizedBox(height: 14),
-                    if (widget.services.api?.identityState
-                        case final state?)
+                    if (widget.services.api?.identityState case final state?)
                       ValueListenableBuilder<String?>(
                         valueListenable: state.warningSignal,
                         builder: (context, warning, _) => warning == null
@@ -372,7 +373,7 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
                     Text(
                       message ?? '正在获取安全连接码…',
                       style: AppType.subhead.copyWith(
-                        color: CupertinoColors.secondaryLabel.resolveFrom(
+                        color: AppSemanticColors.cabinetSecondary.resolveFrom(
                           context,
                         ),
                       ),
@@ -383,9 +384,8 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
                         child: Text(
                           '有效至 ${_formatTime(link!.expiresAt)}，使用一次后立即失效。',
                           style: AppType.caption1.copyWith(
-                            color: CupertinoColors.secondaryLabel.resolveFrom(
-                              context,
-                            ),
+                            color: AppSemanticColors.cabinetSecondary
+                                .resolveFrom(context),
                           ),
                         ),
                       ),
@@ -393,7 +393,7 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
                     Text(
                       '小程序：我的 → 连接 App → 输入连接码 → 核对家庭并确认',
                       style: AppType.footnote.copyWith(
-                        color: CupertinoColors.secondaryLabel.resolveFrom(
+                        color: AppSemanticColors.cabinetSecondary.resolveFrom(
                           context,
                         ),
                       ),
@@ -413,7 +413,7 @@ class _DeviceLinkPageState extends State<DeviceLinkPage> {
     );
   }
 
-    String _formatTime(DateTime value) {
+  String _formatTime(DateTime value) {
     final local = value.toLocal();
     return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
   }

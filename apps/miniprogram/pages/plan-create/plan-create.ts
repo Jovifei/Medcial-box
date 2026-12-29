@@ -8,9 +8,7 @@ import type { CareProfileSummary, MedicationSummary, MedicationPlanPayload } fro
 
 /**
  * 独立创建用药计划页（R12）：
- * - 用药计划是底部导航（tabBar）页，navigateTo 无法打开，也不能带参数；
- *   因此创建流程独立成非 tab 页，从药品详情或计划页用 navigateTo 进入并携带药品身份。
- * - 保存成功后用 switchTab 回到“用药计划”页（tabBar 页只能用 switchTab 到达）。
+ * - 内部计划列表与创建页均为非 tab 页，成功后替换创建页，避免重复提交。
  * - 只带入药品 ID 与名称，剂量与时间点仍由用户手填，不做任何推导。
  * - 有未保存内容时登记草稿并开启原生返回确认（R14）：更新重启前可被统一保存，
  *   误触返回也会先提示，不静默丢草稿。
@@ -447,7 +445,7 @@ Page({
       await this.submitPlan(retryOriginal);
       if (!this.isActive()) { this.showStaleBoundary(); return; }
       wx.showToast({ title: "计划已保存", icon: "success" });
-      wx.switchTab({ url: "/pages/medication-plans/medication-plans" });
+      wx.redirectTo({ url: "/pages/medication-plans/medication-plans" });
     } catch (error) {
       if (!this.isActive()) { this.showStaleBoundary(); return; }
       const message = error instanceof Error || error instanceof ApiError ? error.message : "保存失败，请重试原提交";
@@ -506,6 +504,6 @@ Page({
     this.navigateFromForm();
   },
   navigateFromForm(): void {
-    wx.navigateBack({ fail: () => wx.switchTab({ url: "/pages/medication-plans/medication-plans" }) });
+    wx.navigateBack({ fail: () => wx.redirectTo({ url: "/pages/medication-plans/medication-plans" }) });
   },
 });

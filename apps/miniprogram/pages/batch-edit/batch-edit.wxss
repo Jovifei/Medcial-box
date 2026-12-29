@@ -1,5 +1,5 @@
 .page {
-  padding: 28rpx 30rpx 60rpx;
+  padding: 16px 16px calc(20px + env(safe-area-inset-bottom));
 }
 
 .footnote {
@@ -11,4 +11,9 @@
   opacity: 0.6;
 }
 
-.opening-toggle { padding: 14rpx 0 18rpx; color: var(--med-accent, #087f5b); font-size: 23rpx; font-weight: 650; }
+.opening-toggle { display: flex; align-items: center; min-height: 48px; box-sizing: border-box; padding: 14rpx 0 18rpx; color: var(--med-accent, #087f5b); font-size: 14px; font-weight: 650; }
+
+.unknown-row { min-height: 48px; margin: 4px 0 12px; }
+.unknown-row .field-label { margin-bottom: 0; }
+.quantity-preview { background: var(--med-surface); padding: 16px 12px; border-radius: 16px; }
+.field:last-child { margin-bottom: 0; }

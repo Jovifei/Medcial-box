@@ -406,7 +406,15 @@ void main() {
       await _pump(tester);
       router.go('/home');
       await _pump(tester);
-      await tester.tap(find.widgetWithText(TextButton, 'Synthetic family A'));
+      final shortcut = find.byKey(const Key('cabinet-family'));
+      expect(
+        find.descendant(
+          of: shortcut,
+          matching: find.text('Synthetic family A'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(shortcut);
       await _pump(tester);
       final familyGroup = find.widgetWithText(
         AppleListRow,
@@ -482,9 +490,15 @@ void main() {
         'batches': [
           {
             'id': 'batch-$id',
-            'quantity': stock == 'unknown' ? null : stock == 'exhausted' ? 0 : 3,
+            'quantity': stock == 'unknown'
+                ? null
+                : stock == 'exhausted'
+                ? 0
+                : 3,
             'unit': 'box',
-            'managementExpiryState': {'state': unknownExpiry ? 'unknown' : 'normal'},
+            'managementExpiryState': {
+              'state': unknownExpiry ? 'unknown' : 'normal',
+            },
           },
         ],
       };
@@ -868,7 +882,11 @@ void main() {
       await f.accepted();
       await f.cache();
       await _mount(tester, f, initialLocation: '/home');
-      final add = find.widgetWithText(FloatingActionButton, '录入');
+      final add = find.byKey(const Key('cabinet-add'));
+      expect(
+        find.descendant(of: add, matching: find.text('录入')),
+        findsOneWidget,
+      );
       await tester.tap(add);
       await tester.tap(add);
       await _pump(tester);
@@ -903,7 +921,7 @@ void main() {
       await f.accepted();
       await f.cache();
       await _mount(tester, f, initialLocation: '/home');
-      await tester.tap(find.widgetWithText(FloatingActionButton, '录入'));
+      await tester.tap(find.byKey(const Key('cabinet-add')));
       await _pump(tester);
       // Exercise separate live routes despite the cabinet's repeated-tap guard.
       GoRouter.of(tester.element(find.byType(MedicineEntryApiPage)))

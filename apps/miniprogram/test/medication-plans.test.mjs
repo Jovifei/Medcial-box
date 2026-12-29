@@ -16,7 +16,6 @@ class ApiError extends Error {}
 /** app.json 里注册的底部导航页；navigateTo 到这些页在真实微信下会失败。 */
 const TAB_BAR_PAGES = new Set([
   "/pages/index/index",
-  "/pages/medication-plans/medication-plans",
   "/pages/pending/pending",
   "/pages/mine/mine",
 ]);
@@ -395,6 +394,10 @@ test("版本说明每个版本只自动展示一次，且最多三项", async ()
   }
   assert.equal(service.showReleaseNotesIfNeeded(), true, "首次进入应展示");
   assert.equal(modals.length, 1);
+  const current = service.currentReleaseNote();
+  assert.equal(modals[0].content, current.summary);
+  assert.ok(current.summary.length > 0 && current.summary.length <= 32, "首屏只读一句更新摘要");
+  assert.ok(current.items.join("").length > current.summary.length, "完整说明仍供版本页查看");
   assert.equal(service.showReleaseNotesIfNeeded(), false, "同一版本不再重复展示");
   assert.equal(modals.length, 1);
   // "版本与更新"页可以再次查看（标记为已读后仍能列出）

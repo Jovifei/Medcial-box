@@ -5,8 +5,12 @@ const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwM
 const QA_PHOTO_ID = '00000000-0000-4000-8000-000000000001';
 const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 const routes = [
+  ['GET', /^\/api\/v1\/notifications\/pending$/],
+  ['GET', /^\/api\/v1\/families\/stocktakes\/current$/],
+  ['PUT', /^\/api\/v1\/medicines\/qa-medicine-1\/batches\/qa-batch-[12]$/],
   ['POST', /^\/api\/v1\/auth\/(wechat|logout)$/],
   ['GET', /^\/api\/v1\/auth\/me$/],
+  ['GET', /^\/api\/v1\/auth\/devices$/],
   ['GET', /^\/api\/v1\/families\/current$/],
   ['GET', /^\/api\/v1\/medicines$/], ['POST', /^\/api\/v1\/medicines$/],
   ['GET', /^\/api\/v1\/medicines\/qa-medicine-\d+$/],
@@ -53,8 +57,16 @@ function createMock() {
       precautionsSummary: null, source: 'QA synthetic', reviewStatus: 'unverified' },
     batches: [], ...clone(input), id,
   });
+  const sampleBatch = (id, storageLocation, quantity, state) => ({
+    id, storageLocation, quantity, version: 1, unit: 'box', lotNumber: null, confirmedUnitsPerPackage: null,
+    openedState: 'unopened', openedAt: null, dispositionStatus: 'active',
+    expiry: state === 'unknown' ? { precision: 'unknown', value: null } : { precision: 'day', value: '2025-01-15' },
+    expiryState: { state, label: state === 'unknown' ? '效期未知' : '已过期' },
+  });
   const state = () => {
-    if (!byActor.has(actor)) byActor.set(actor, { medicines: [medicine('qa-medicine-1')], photos: [], creates: new Map(), photoIntents: new Map(), evidence: new Map(), evidenceReceipts: new Map() });
+    if (!byActor.has(actor)) byActor.set(actor, { medicines: [medicine('qa-medicine-1', { batches: [
+      sampleBatch('qa-batch-1', '卧室抽屉', 0, 'expired'), sampleBatch('qa-batch-2', '客厅药柜', null, 'unknown'),
+    ] })], photos: [], creates: new Map(), photoIntents: new Map(), evidence: new Map(), evidenceReceipts: new Map() });
     return byActor.get(actor);
   };
   function dispatch({ url, method = 'GET', data, header = {} }) {
@@ -68,6 +80,10 @@ function createMock() {
     if (header.authorization !== 'Bearer qa-token-' + actor) return fail('UNAUTHORIZED', 401);
     const family = { id: 'qa-family-' + actor, name: 'QA 合成家庭 ' + actor, role: 'owner' };
     if (path === '/api/v1/auth/me') return ok({ user: { id: 'qa-user-' + actor, nickname: 'QA ' + actor, hasFamily: true }, family });
+    if (path === '/api/v1/auth/devices') return ok({ devices: [{
+      id: 'qa-session-' + actor, clientKind: 'miniprogram', createdAt: time,
+      expiresAt: '2099-01-01T00:00:00Z', isCurrent: true,
+    }] });
     if (path === '/api/v1/auth/logout') return ok({ revoked: true });
     if (path === '/api/v1/families/current') return ok({ family: { ...family, members: [{ id: 'qa-user-' + actor, displayName: 'QA ' + actor, isSelf: true, role: 'owner', joinedAt: time }] } });
     if (path === '/api/v1/recognitions/medicine') {
@@ -77,6 +93,14 @@ function createMock() {
     }
     if (path === '/api/v1/medicine-catalog/candidates') return ok({ candidates: [], warnings: ['QA：无真实条码查询'], source: 'QA synthetic' });
     const db = state();
+    if (path === '/api/v1/notifications/pending') return fail('FORBIDDEN', 403);
+    if (path === '/api/v1/families/stocktakes/current') {
+      const first = db.medicines[0];
+      return ok({ stocktake: { id: 'qa-stocktake', status: 'open', startedAt: time,
+        items: first.batches.map((batch, index) => ({ batchId: batch.id, medicineId: first.id, medicineName: first.name,
+          quantity: batch.quantity, unit: batch.unit, storageLocation: batch.storageLocation, version: batch.version, expiry: batch.expiry, openedState: batch.openedState,
+          openedAt: null, managementExpiryDate: batch.expiry.value, result: index === 0 ? 'saved' : 'pending' })) } });
+    }
     if (path === '/api/v1/medicines') {
       if (method === 'GET') return ok({ medicines: db.medicines });
       if (data?.idempotencyKey && db.creates.has(data.idempotencyKey)) return ok(db.creates.get(data.idempotencyKey));
@@ -136,6 +160,19 @@ function createMock() {
       item.lowStockThreshold = clone(data.lowStockThreshold ?? null);
       item.version++;
       return ok(item);
+    }
+    if (method === 'PUT' && path.includes('/batches/')) {
+      const batch = item.batches.find(entry => entry.id === path.split('/')[6]);
+      if (!batch) return fail('NOT_FOUND', 404);
+      if (data?.version !== batch.version) return fail('VERSION_CONFLICT', 409);
+      if (data.quantity !== null && (!Number.isFinite(data.quantity) || data.quantity < 0 ||
+          (data.unit !== 'ml' && !Number.isInteger(data.quantity)))) return fail('VALIDATION_ERROR', 400);
+      const fields = ['storageLocation', 'lotNumber', 'quantity', 'unit', 'expiry', 'confirmedUnitsPerPackage',
+        'conversionUnit', 'openedState', 'openedAt', 'afterOpeningLimit'];
+      for (const field of fields) if (Object.hasOwn(data, field)) batch[field] = clone(data[field]);
+      batch.version++;
+      item.version++;
+      return ok(batch);
     }
     if (path.endsWith('/quantity') && method === 'POST') {
       const batchId = path.split('/')[6];

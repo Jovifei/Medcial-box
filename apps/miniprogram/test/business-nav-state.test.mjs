@@ -11,9 +11,9 @@ const route = name => `pages/${name}/${name}`;
 const expected = {
   login: "mine", "family-entry": "mine", index: "index", "family-create": "mine",
   "medicine-edit": "index", "medicine-detail": "index", "medicine-photos": "index", "batch-edit": "index",
-  "export-preview": "mine", invite: "mine", pending: "index", "medication-plans": "plans",
-  "plan-detail": "plans", "plan-create": "plans", "release-notes": "mine", "care-profiles": "mine",
-  mine: "mine", "family-settings": "mine", "app-link": "mine", stocktake: "index", restock: "mine",
+  "export-preview": "mine", invite: "mine", pending: "pending", "medication-plans": "pending",
+  "plan-detail": "pending", "plan-create": "pending", "release-notes": "mine", "care-profiles": "mine",
+  mine: "mine", "family-settings": "mine", "app-link": "mine", stocktake: "pending", restock: "mine",
   trash: "mine", audit: "mine", "backup-restore": "mine", "notification-settings": "mine", "account-settings": "mine",
 };
 function fixture({ pages = [], dirty = null, confirm = true } = {}) {
@@ -53,7 +53,7 @@ test("all 26 registered routes have explicit direct-entry highlight ownership", 
 });
 
 test("subpages retain the nearest primary tab and refresh on every show", () => {
-  const tabs = { index: "index", "medication-plans": "plans", mine: "mine" };
+  const tabs = { index: "index", pending: "pending", mine: "mine" };
   const f = fixture();
   f.attach();
   for (const [primary, tab] of Object.entries(tabs)) {
@@ -66,7 +66,7 @@ test("subpages retain the nearest primary tab and refresh on every show", () => 
   f.setStack([{ route: route("mine") }, { route: route("invite") }]); f.show();
   assert.equal(f.component.data.activeTab, "mine");
   f.setStack([{ route: route("pending") }]); f.show();
-  assert.equal(f.component.data.activeTab, "index");
+  assert.equal(f.component.data.activeTab, "pending");
 });
 
 test("empty, unknown and unavailable page stacks fail safely to home", () => {
@@ -120,8 +120,32 @@ test("native and business tabs share legible colors and retain footer structure"
   };
   const normal = resolveColor(/\.business-nav-text\s*\{[^}]*color:\s*([^;]+)/i);
   const active = resolveColor(/\.business-nav-tab\.active \.business-nav-text\s*\{[^}]*color:\s*([^;]+)/i);
-  assert.equal(normal, app.tabBar.color);
-  assert.equal(active, app.tabBar.selectedColor);
+  const themes = JSON.parse(read(app.themeLocation));
+  const resolve = (mode, token) => themes[mode][token.slice(1)];
+  assert.equal(app.darkmode, true);
+  assert.equal(normal, resolve("light", app.tabBar.color));
+  assert.equal(active, resolve("light", app.tabBar.selectedColor));
+  const nav = read("components/business-nav/business-nav.wxml");
+  for (const mode of ["light", "dark"]) {
+    const surface = resolve(mode, app.tabBar.backgroundColor);
+    for (const token of [app.tabBar.color, app.tabBar.selectedColor]) {
+      const color = resolve(mode, token);
+      assert.ok(contrast(color, surface) >= 4.5);
+      assert.ok(css.includes(color));
+    }
+    for (const tab of app.tabBar.list) {
+      assert.notEqual(tab.iconPath, tab.selectedIconPath);
+      for (const token of [tab.iconPath, tab.selectedIconPath]) {
+        const source = resolve(mode, token);
+        assert.match(source, /^assets\/ui\/[a-z-]+\.png$/);
+        assert.ok(nav.includes('src="/' + source + '"'));
+        const file = fs.readFileSync(new URL("../" + source, import.meta.url));
+        assert.equal(file.readUInt32BE(16), 81);
+        assert.equal(file.readUInt32BE(20), 81);
+        assert.ok(file.length < 40960);
+      }
+    }
+  }
   assert.ok(contrast(normal, "#ffffff") >= 4.5);
   assert.ok(contrast(active, "#ffffff") >= 4.5);
   assert.doesNotMatch(css, /!important/);

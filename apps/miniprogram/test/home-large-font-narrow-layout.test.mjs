@@ -11,6 +11,8 @@ test("home keeps date-like values on one line instead of per-character wrapping"
   const css = read("pages/index/index.wxss");
   const rule = css.match(/\.summary-primary, \.expiry-line\s*\{([^}]+)\}/);
   assert.ok(rule, "expiry summary rule must exist");
+  assert.match(css, /\.expiry-date\s*\{[^}]*white-space:\s*nowrap/);
+  assert.match(read("pages/index/index.wxml"), /<text class="expiry-date">{{line\.date}}<\/text>{{line\.suffix}}/);
   // 日期“2026-05-12”等数字串不得逐字断行：不允许 anywhere/break-all 语义。
   assert.doesNotMatch(rule[1], /overflow-wrap:\s*(anywhere|break-all)/);
   assert.doesNotMatch(rule[1], /word-break:\s*break-all/);
@@ -25,19 +27,18 @@ test("home filter chips stay on one line inside the horizontal scroll", () => {
   assert.match(markup, /<scroll-view class="filter-scroll" scroll-x/);
 });
 
-test("home bottom spacer grows with font size so the floating add button cannot cover the safety note", () => {
+test("home add action stays outside inventory rows and cannot obscure the safety note", () => {
   const css = read("pages/index/index.wxss");
-  const pageRule = css.match(/\.page\s*\{([^}]+)\}/);
-  assert.ok(pageRule, "home page padding rule must exist");
-  // em 随字号缩放（与 medicine-detail 的底部留白做法一致），不能用固定 100px。
-  assert.match(pageRule[1], /padding:[^;]*calc\(\s*[\d.]+em\s*\+/, "bottom padding must scale with font size via em");
-  assert.doesNotMatch(pageRule[1], /100px/);
-  // 悬浮按钮保留最小触控高度且随内容增高（不含固定 height 或 line-height 锁死）。
-  const floating = css.match(/\.floating-add\s*\{([^}]+)\}/);
-  assert.ok(floating, "floating add rule must exist");
-  assert.match(floating[1], /min-height:\s*48px/);
-  assert.doesNotMatch(floating[1], /(^|[^-])height:\s*\d+px/);
-  assert.doesNotMatch(floating[1], /line-height:\s*\d+px/);
+  const markup = read("pages/index/index.wxml");
+  const tools = markup.slice(markup.indexOf('class="cabinet-tools"'), markup.indexOf('<scroll-view class="filter-scroll"'));
+  assert.match(tools, /class="cabinet-add"[^>]*bindtap="onTapAdd"[^>]*aria-role="button"/);
+  assert.doesNotMatch(markup, /floating-add|bottom-spacer/);
+  assert.match(css, /\.cabinet-tools\s*\{[^}]*flex-wrap:\s*wrap/);
+  const rule = css.match(/\.cabinet-add\s*\{([^}]+)\}/);
+  assert.ok(rule);
+  assert.match(rule[1], /min-height:\s*48px/);
+  assert.doesNotMatch(rule[1], /position:\s*(fixed|absolute)|(^|[^-])height:\s*\d+px|line-height:\s*\d+px/);
+  assert.match(css, /\.page\s*\{[^}]*padding:[^;]*calc\(\s*[\d.]+em\s*\+\s*env\(safe-area-inset-bottom\)/);
 });
 
 test("home keeps the date token intact and stacks metrics at 320 wide", () => {
@@ -59,4 +60,31 @@ test("home search placeholder fits narrow screens with large text", () => {
   // 测试断言与模板文案保持同步。
   const attention = read("test/cabinet-attention-view.test.mjs");
   assert.match(attention, new RegExp(placeholder.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+});
+
+test("entry section headers keep a 48px target at narrow widths", () => {
+  const css = read("pages/medicine-edit/medicine-edit.wxss");
+  assert.match(css, /\.section-toggle-row\s*\{[^}]*min-height:\s*48px/);
+});
+
+test("home keeps complex quantities below the name and directs empty inventory to the top", () => {
+  const markup = read("pages/index/index.wxml");
+  assert.match(markup, /右上角“录入”/);
+  assert.match(markup, /item\.displayQuantity\.length > 7 \? 'separate-quantity'/);
+  assert.match(read("pages/index/index.wxss"), /\.separate-quantity \.summary-primary\s*\{[^}]*flex-basis:\s*100%/);
+  assert.match(read("pages/medicine-detail/medicine-detail.wxml"), /name\.length > 9 \? 'med-name-long'/);
+  assert.doesNotMatch(read("pages/medicine-detail/medicine-detail.wxss").match(/\.med-name(?:-long)?\s*\{[^}]*}/g).join(""), /ellipsis|line-clamp/);
+});
+
+test("wrapped stock quantities share the short value edge before the disclosure", () => {
+  const css = read("pages/index/index.wxss");
+  const wrapped = css.match(/\.separate-quantity \.summary-primary\s*\{([^}]+)\}/)?.[1] ?? "";
+  assert.match(wrapped, /text-align:\s*right/);
+  const row = css.match(/\.medicine-topline\s*\{([^}]+)\}/)?.[1] ?? "";
+  const arrow = css.match(/\.medicine-topline \.disclosure\s*\{([^}]+)\}/)?.[1] ?? "";
+  assert.match(row, /position:\s*relative/);
+  assert.match(arrow, /position:\s*absolute/);
+  assert.match(arrow, /top:\s*calc\(\.675em - 4px\)/);
+  const px = (rule, property) => Number(rule.match(new RegExp(property + ":\\s*(\\d+)px"))?.[1]);
+  assert.equal(px(row, "padding-right") - px(arrow, "right") - px(arrow, "width"), 8);
 });

@@ -110,3 +110,4 @@
   <view class="bottom-spacer"></view>
   <view class="floating-add" bindtap="onOpenCreateForm">＋ 创建计划</view>
 </view>
+<business-nav />

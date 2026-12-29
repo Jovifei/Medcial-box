@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme/app_theme.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_surfaces.dart';
 import '../../core/widgets/apple_screen.dart';
 
@@ -22,10 +22,7 @@ const List<ReleaseNote> releaseNotes = [
   ReleaseNote(
     version: '1.1.3',
     date: '2026-10-28',
-    items: [
-      '药箱加载时明确显示进度，加载失败时提供重试。',
-      '可以查看归档药品摘要，归档记录暂不支持恢复。',
-    ],
+    items: ['药箱加载时明确显示进度，加载失败时提供重试。', '可以查看归档药品摘要，归档记录暂不支持恢复。'],
   ),
   ReleaseNote(
     version: '1.1.1',
@@ -85,7 +82,6 @@ class ReleaseNotesPage extends StatelessWidget {
       child: ListView(
         children: [
           AppCard(
-            color: AppColors.mist,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -94,9 +90,7 @@ class ReleaseNotesPage extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
                 const SizedBox(height: 6),
-                const Text(
-                  '应用内不自动重启或强制更新。如需检查更新，请通过你获取本应用的分发渠道。',
-                ),
+                const Text('应用内不自动重启或强制更新。如需检查更新，请通过你获取本应用的分发渠道。'),
               ],
             ),
           ),
@@ -117,10 +111,11 @@ class ReleaseNotesPage extends StatelessWidget {
                           ),
                         ),
                         if (note.version == appVersion)
-                          const Text(
+                          Text(
                             '当前',
                             style: TextStyle(
-                              color: AppColors.leafDeep,
+                              color: AppSemanticColors.cabinetSecondary
+                                  .resolveFrom(context),
                               fontWeight: FontWeight.w700,
                             ),
                           ),

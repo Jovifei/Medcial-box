@@ -85,8 +85,8 @@ test('关注分组按真实在库状态划分，筛选排序和清除私有视�
     items: Array.from(group.items, item => [item.id, item.attentionLabel]),
   }));
   assert.deepEqual(groups, [
-    { title: '需要关注', items: [['expired', '已过期或开封期限已到'], ['soon', '临期'], ['low', '库存不足'], ['zero', '已用完']] },
-    { title: '其他库存', items: [['normal', ''], ['unknown', ''], ['handled', '']] },
+    { title: '需要关注', items: [['expired', '已过期或开封期限已到'], ['soon', '临期'], ['low', '库存不足'], ['zero', '已用完'], ['unknown', '待核对']] },
+    { title: '其他库存', items: [['normal', ''], ['handled', '']] },
   ]);
   assert.equal(page.data.items.find(item => item.id === 'handled').state, 'unknown');
   assert.equal(page.data.items.find(item => item.id === 'handled').expiryText, '批次均已处理');
@@ -185,7 +185,7 @@ test('quantity display preserves unknown, zero and separate units without packag
     batch('tablets', { quantity: 5, unit: 'tablet' }), batch('ml', { quantity: 0.125, unit: 'ml' }),
     batch('handled', { quantity: 77, dispositionStatus: 'handled' }),
   ])]);
-  assert.equal(page.data.items[0].quantityText, '数量未知 / 已用完 / 2盒 / 5片 / 0.125毫升');
+  assert.equal(page.data.items[0].quantityText, '2盒 + 5片 + 0.125毫升 + 数量未知');
   select(page, 'unknown');
   assert.deepEqual(ids(page), ['quantities']);
 });
@@ -283,4 +283,68 @@ test('clearing keyword and resetting filters remain independent after combined f
   assert.deepEqual([...page.data.selectedPopulations], []);
   assert.deepEqual([...page.data.selectedPurposes], []);
   assert.deepEqual(ids(page), ['a', 'c']);
+});
+
+test('确认和失焦用最终原文校正漏掉的输入，重复值无需重绘，清空后不回填', () => {
+  const markup = fs.readFileSync(new URL('../pages/index/index.wxml', import.meta.url), 'utf8');
+  const input = markup.match(/<input\b[^>]*bindinput="onSearchInput"[^>]*>/)?.[0];
+  for (const name of ['confirm', 'blur']) {
+    assert.ok(input.includes(`bind${name}="onSearchInput"`));
+    const page = pageFor([medicine('a', [batch('a', { storageLocation: '客厅 12345678' })]),
+      medicine('b', [batch('b', { storageLocation: '卧室 124578' })])]);
+    const revision = page.data.searchRevision;
+    const enter = value => page.onSearchInput({
+      type: name, currentTarget: { dataset: { revision } }, detail: { value },
+    });
+    const writes = [];
+    const setData = page.setData.bind(page);
+    page.setData = patch => { writes.push(patch); setData(patch); };
+    page.onSearchInput({ detail: { value: '124578' } });
+    assert.deepEqual(ids(page), ['b']);
+    enter('12345678');
+    enter('12345678');
+    assert.deepEqual(ids(page), ['a']);
+    assert.deepEqual(writes.map(patch => patch.keyword), ['124578', '12345678']);
+    assert.ok(writes.every(patch => Array.isArray(patch.items)));
+    page.onClearSearch();
+    enter('12345678');
+    assert.equal(page.data.keyword, '');
+    assert.deepEqual(ids(page).sort(), ['a', 'b']);
+  }
+});
+
+test('快速连续输入只读原生搜索框，旧的渲染和清空前的迟到输入不能覆盖新值', () => {
+  const markup = fs.readFileSync(new URL('../pages/index/index.wxml', import.meta.url), 'utf8');
+  const input = markup.match(/<input\b[^>]*bindinput="onSearchInput"[^>]*>/)?.[0];
+  assert.ok(input);
+  assert.doesNotMatch(input, /\bvalue=/);
+  assert.match(input, /wx:key="\*this"/);
+  assert.match(input, /wx:for="{{\[searchRevision\]}}"/);
+  assert.match(input, /data-revision="{{item}}"/);
+
+  const page = pageFor([medicine('a', [batch('a', { storageLocation: '客厅 12345678' })]),
+    medicine('b', [batch('b', { storageLocation: '卧室 12568' })])]);
+  const revision = page.data.searchRevision;
+  const enter = (value, rev = revision) => page.onSearchInput({
+    currentTarget: { dataset: { revision: rev } }, detail: { value },
+  });
+  for (let i = 1; i <= 8; i++) enter('12345678'.slice(0, i));
+  assert.equal(page.data.keyword, '12345678');
+  assert.deepEqual(ids(page), ['a']);
+  page.onClearFilters();
+  assert.equal(page.data.searchRevision, revision);
+  assert.equal(page.data.keyword, '12345678');
+  page.onClearSearch();
+  assert.notEqual(page.data.searchRevision, revision);
+  enter('123');
+  assert.equal(page.data.keyword, '');
+  assert.deepEqual(ids(page).sort(), ['a', 'b']);
+  const next = page.data.searchRevision;
+  enter('12568', next);
+  assert.deepEqual(ids(page), ['b']);
+  page.onResetSearch();
+  assert.notEqual(page.data.searchRevision, next);
+  enter('12568', next);
+  assert.equal(page.data.keyword, '');
+  assert.deepEqual(ids(page).sort(), ['a', 'b']);
 });

@@ -1,6 +1,8 @@
 import { api, ApiError, captureSessionIdentity, isCurrentSession, type SessionIdentity } from "../../services/api";
+import { quantityUnitShort } from "../../services/quantity-units";
 import { ensureLoggedIn } from "../../services/auth";
 import {
+  parseQuantityByUnit,
   isStrictNonNegativeInteger,
   isStrictPositiveInteger,
   isValidExpiryValue,
@@ -106,6 +108,7 @@ Page({
     lotNumber: "",
     expiryValue: "",
     precisionIndex: 0,
+    originalQuantity: "", nextQuantity: "",
     quantity: "",
     quantityUnknown: false,
     unitIndex: 4,
@@ -189,6 +192,8 @@ Page({
       }
       this.setData({ ...fillFromBatch(batch), batchLoading: false, loadFailed: false });
       this.restoreDraft();
+      this.setData({ originalQuantity: batch.quantity === null ? "数量未知" : batch.quantity + quantityUnitShort(batch.unit) });
+      this.refreshQuantityPreview();
     } catch (error) {
       this.setData({ batchLoading: false, loadFailed: true });
       showError(error);
@@ -203,11 +208,21 @@ Page({
     await this.batchLoadPromise;
   },
 
+  refreshQuantityPreview(): void {
+    if (!this.data.isEdit) return;
+    const unit = UNIT_VALUES[this.data.unitIndex];
+    const raw = this.data.quantity.trim();
+    const parsed = parseQuantityByUnit(raw, unit);
+    this.setData({ nextQuantity: this.data.quantityUnknown ? "数量未知" :
+      !raw ? "待填写" : parsed === null ? "格式有误" : parsed + quantityUnitShort(unit) });
+  },
+
   onFieldInput(event: { currentTarget: { dataset: { field?: string } }; detail: { value: string } }): void {
     const field = event.currentTarget.dataset.field;
     if (!field) return;
     this.markDirty();
     this.setData({ [field]: event.detail.value });
+    if (field === "quantity") this.refreshQuantityPreview();
   },
 
   onPrecisionChange(event: { detail: { value: string | number } }): void {
@@ -237,7 +252,8 @@ Page({
     const hasValue = this.data.quantity.trim() !== "" || this.data.confirmedUnits.trim() !== "";
     if (!hasValue) {
       this.markDirty();
-    this.setData({ unitIndex: nextIndex });
+      this.setData({ unitIndex: nextIndex });
+      this.refreshQuantityPreview();
       return;
     }
     wx.showModal({
@@ -246,7 +262,7 @@ Page({
       confirmText: "仍要切换",
       cancelText: "保持原单位",
       success: (result) => {
-        if (result.confirm && this.isScopeCurrent()) { this.markDirty(); this.setData({ unitIndex: nextIndex }); }
+        if (result.confirm && this.isScopeCurrent()) { this.markDirty(); this.setData({ unitIndex: nextIndex }); this.refreshQuantityPreview(); }
       },
     });
   },
@@ -254,6 +270,7 @@ Page({
   onUnknownChange(event: { detail: { value: boolean } }): void {
     this.markDirty();
     this.setData({ quantityUnknown: event.detail.value });
+    this.refreshQuantityPreview();
   },
 
   onOpenedStateChange(event: { detail: { value: string | number } }): void {

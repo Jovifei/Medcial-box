@@ -1,7 +1,10 @@
 import 'dart:convert';
 
 import 'package:flutter/cupertino.dart'
-    show CupertinoNavigationBarBackButton, CupertinoTabBar;
+    show
+        CupertinoNavigationBar,
+        CupertinoNavigationBarBackButton,
+        CupertinoTabBar;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:home_medicine_flutter/app.dart';
@@ -115,6 +118,36 @@ Future<void> _mount(
 }
 
 void main() {
+  testWidgets('系统明暗切换时同步更新药箱底栏和状态栏，不重建导航', (tester) async {
+    final platform = tester.platformDispatcher;
+    addTearDown(platform.clearPlatformBrightnessTestValue);
+    platform.platformBrightnessTestValue = Brightness.light;
+    await _mount(tester, '/home');
+    final shell = tester.state(find.byType(ProductionShell));
+
+    for (final brightness in [Brightness.dark, Brightness.light]) {
+      platform.platformBrightnessTestValue = brightness;
+      await tester.pumpAndSettle();
+      final tab = tester.widget<CupertinoTabBar>(find.byType(CupertinoTabBar));
+      expect(
+        ThemeData.estimateBrightnessForColor(tab.backgroundColor!),
+        brightness,
+      );
+      final bar = tester.widget<AppBar>(
+        find.descendant(
+          of: find.byType(CabinetHomePage),
+          matching: find.byType(AppBar),
+        ),
+      );
+      expect(
+        bar.systemOverlayStyle?.statusBarIconBrightness,
+        brightness == Brightness.dark ? Brightness.light : Brightness.dark,
+      );
+      expect(tester.state(find.byType(ProductionShell)), same(shell));
+      expect(tab.currentIndex, 0);
+    }
+  });
+
   testWidgets('home exposes only the three primary destinations', (
     tester,
   ) async {
@@ -123,7 +156,7 @@ void main() {
     expect(bar.items.map((i) => i.label), ['药箱', '关注', '我的']);
     expect(bar.currentIndex, 0);
     expect(find.text('录入第一种药'), findsNothing);
-    expect(find.widgetWithText(FloatingActionButton, '录入'), findsOneWidget);
+    expect(find.byKey(const Key('cabinet-add')), findsOneWidget);
   });
 
   testWidgets('old my link selects the third destination', (tester) async {
@@ -145,11 +178,21 @@ void main() {
             .currentIndex,
         1,
       );
-      expect(find.text('待处理事项'), findsOneWidget);
+      final heading = find.descendant(
+        of: find.byType(CupertinoNavigationBar),
+        matching: find.text('关注'),
+      );
+      expect(heading, findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('待处理事项'), findsNothing);
-      expect(find.widgetWithText(TextButton, '测试家庭'), findsOneWidget);
+      expect(heading, findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('cabinet-family')),
+          matching: find.text('测试家庭'),
+        ),
+        findsOneWidget,
+      );
     },
   );
 
@@ -283,7 +326,7 @@ void main() {
     await tester.tap(find.text('提醒事项 1 种'));
     await tester.pumpAndSettle();
     pending.clear();
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byType(CupertinoNavigationBarBackButton));
     await tester.pumpAndSettle();
     expect(find.text('提醒事项 1 种'), findsNothing);
   });
@@ -318,7 +361,7 @@ void main() {
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await _mount(tester, '/home');
-    expect(find.widgetWithText(FloatingActionButton, '录入'), findsOneWidget);
+    expect(find.byKey(const Key('cabinet-add')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

@@ -16,6 +16,7 @@ export const APP_VERSION = "1.2.5";
 export interface ReleaseNote {
   version: string;
   date: string;
+  summary?: string;
   items: string[];
 }
 
@@ -23,6 +24,7 @@ export interface ReleaseNote {
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     version: "1.2.5",
+    summary: "数量和有效期更易核对，盘点时可避免重复保存。",
     date: "2026-11-18",
     items: ["数量与效期显示更准确：单位统一中文，未知单位标注待核对；月精度效期标注按包装月份；「已用完」口径统一。", "计划与盘点交互完善：全部筛选空态更准确、盘点保存有禁用状态、详情余量弹层可点遮罩关闭。"],
   },
@@ -146,7 +148,7 @@ export function showReleaseNotesIfNeeded(): boolean {
   if (typeof wx.showModal !== "function") return false;
   wx.showModal({
     title: `版本 ${note.version} 更新`,
-    content: note.items.slice(0, 3).join("\n"),
+    content: note.summary ?? note.items.slice(0, 3).join("\n"),
     showCancel: false,
     confirmText: "知道了",
   });

@@ -80,6 +80,24 @@ const tick = async () => { for (let i = 0; i < 100; i++) await Promise.resolve()
 const callback = invoke => new Promise((resolve, reject) => invoke({ success: resolve, fail: reject }));
 function assertNoOriginals(h) { assert.deepEqual(h.counts, {}); }
 
+test('offline devices return only the current synthetic session and forbid writes', () => {
+  const synthetic = { module: { exports: {} } };
+  vm.runInNewContext(mockText, synthetic);
+  const backend = synthetic.module.exports.createMock();
+  const url = 'http://127.0.0.1:43187/api/v1/auth/devices';
+  assert.equal(backend.dispatch({ url }).statusCode, 401);
+  const header = { authorization: 'Bearer qa-token-A' };
+  const reply = backend.dispatch({ url, header });
+  assert.equal(reply.statusCode, 200);
+  assert.equal(reply.data.devices.length, 1);
+  const [device] = reply.data.devices;
+  assert.equal(device.id, 'qa-session-A');
+  assert.equal(device.isCurrent, true);
+  assert.equal(device.clientKind, 'miniprogram');
+  assert.throws(() => backend.dispatch({ url, header, method: 'POST' }), /route denied/);
+  assert.throws(() => backend.dispatch({ url: url + '/qa-session-A/revoke', header, method: 'POST' }), /route denied/);
+});
+
 test('reviewed QA backend enforces WeChat-supported POST stock routes and stable photo ACK replay', () => {
   const synthetic = { module: { exports: {} } };
   vm.runInNewContext(mockText, synthetic);
@@ -372,6 +390,79 @@ test('generator can use an approved simulator AppID without making the QA projec
   const accepted = harness({ project: result.projectRoot, appId, allowJsonRequire: false });
   accepted.load(join(result.projectRoot, 'app.js'));
   assertNoOriginals(accepted);
+});
+
+test('isolated dual UI: find both locations, compare a quantity change, save to the selected batch and reload attention', { skip: !integrationSha }, async () => {
+  const project = integrated.projectRoot;
+  const h = harness({ project });
+  h.load(join(project, 'app.js'));
+  h.app.onLaunch();
+  const auth = h.load(join(project, 'services/auth.js'));
+  await auth.loginWithWechat();
+  await auth.ensureLoggedIn();
+  function page(name) {
+    h.load(join(project, 'pages', name, name + '.js'));
+    return makePageContext(h.page);
+  }
+  const event = dataset => ({ currentTarget: { dataset } });
+  const home = page('index');
+  await home.refresh();
+  assert.equal(home.data.items.length, 1);
+  home.onSearchInput({detail: {value: '卧室'}});
+  home.onToggleLocations(event({id:'qa-medicine-1'}));
+  assert.equal(home.data.items[0].displayQuantity, '此处 0盒');
+  assert.equal(home.data.items[0].locations[1].quantity, '数量未知');
+  const detail = page('medicine-detail');
+  detail.setData({medicineId:'qa-medicine-1'});
+  await detail.refresh();
+  assert.equal(detail.data.summaryLocations, '2 处');
+  detail.onAdjustQuantity(event({id:'qa-batch-1'}));
+  detail.onQuantityPanelInput({detail:{value:'3'}});
+  assert.equal(detail.data.quantityPreview, '原值 0盒 → 新值 3盒');
+  detail.onCancelQuantityPanel();
+  const form = page('batch-edit');
+  form.setData({medicineId:'qa-medicine-1', batchId:'qa-batch-1', isEdit:true});
+  await form.loadBatch('qa-medicine-1','qa-batch-1');
+  assert.equal(form.data.originalQuantity, '0盒');
+  form.onFieldInput({...event({field:'quantity'}), detail:{value:'5'}});
+  assert.equal(form.data.nextQuantity, '5盒');
+  await form.onSubmit();
+  await home.refresh();
+  assert.equal(home.data.items[0].displayQuantity, '此处 5盒');
+  assert.equal(home.data.items[0].locations[1].quantity, '数量未知');
+  assert.equal(home.data.items[0].expanded, true);
+  const pending = page('pending');
+  await pending.refresh();
+  assert.equal(pending.data.saved, 1);
+  assert.equal(pending.data.total, 2);
+  assert.equal(pending.data.medicineCount, 1);
+  const counts = page => Array.from(page.data.riskCounts, row => row.count);
+  // 搜索只统计命中位置。关注页始终统计整个家庭，清除搜索后再对照。
+  assert.deepEqual(counts(home), [1, 0, 0, 0]);
+  assert.deepEqual(counts(pending), [1, 0, 0, 1]);
+  home.onSearchInput({detail: {value: '客厅'}});
+  assert.deepEqual(counts(home), [0, 0, 0, 1]);
+  assert.equal(home.data.items[0].displayQuantity, '此处 数量未知');
+  assert.equal(home.data.items[0].expiryDate, '');
+  assert.match(home.data.items[0].otherExpiry, /卧室抽屉.*过期/);
+  home.onClearSearch();
+  assert.deepEqual(counts(home), counts(pending));
+  const mine = page('mine');
+  await mine.refresh();
+  assert.equal(mine.data.devicesError, '');
+  assert.equal(mine.data.devices.length, 1);
+  assert.equal(mine.data.devices[0].isCurrent, true);
+  await pending.refresh();
+  pending.onHandle(event({ action: 'stocktake' }));
+  assert.equal(h.uiCalls.at(-1).name, 'navigateTo');
+  assert.equal(h.uiCalls.at(-1).options.url, '/pages/stocktake/stocktake');
+  const stocktake = page('stocktake');
+  await stocktake.refresh();
+  assert.equal(stocktake.data.items.length, 2);
+  assert.equal(stocktake.data.items[0].storageLocation, '卧室抽屉');
+  stocktake.onOutcomeChange({ ...event({index: '0'}), detail: {value: '3'} });
+  assert.equal(stocktake.data.items[0].result, 'saved');
+  assertNoOriginals(h);
 });
 
 test('real generated login and medicine-entry page run against synthetic adapters; reentry shares only the current Map', async () => {
@@ -683,4 +774,34 @@ test('exact generated business footer guards tab home and family chooser without
   guard.registerDirtyDraft({label:'failed form',save:async()=>{throw new Error('synthetic storage unavailable');}});
   await footer.choose();assert.equal(h.uiCalls.filter(call=>['switchTab','navigateTo'].includes(call.name)).length,navCount);
   assertNoOriginals(h);
+});
+
+test('integrated UI retains local symbols and substitutes private photos in the offline sandbox', { skip: !integrationSha }, async () => {
+  const project = integrated.projectRoot;
+  const app = JSON.parse(await readFile(join(project, 'app.json'), 'utf8'));
+  if (!app.themeLocation) return; // Historic pinned fixtures predate local UI symbols.
+  for (const page of app.pages) {
+    const markup = await readFile(join(project, page + '.wxml'), 'utf8');
+    assert.equal(markup.match(/class="qa-only-banner"/g)?.length, 1, page);
+    assert.doesNotMatch(markup, /<image[^>]*src=["']{{/);
+  }
+  const nav = await readFile(join(project, 'components/business-nav/business-nav.wxml'), 'utf8');
+  assert.doesNotMatch(nav, /qa-only-banner/);
+  const login = await readFile(join(project, 'pages/login/login.wxml'), 'utf8');
+  assert.match(login, /src="\/assets\/jf-logo\.png"/);
+  const view = await readFile(join(project, 'pages/index/index.wxml'), 'utf8');
+  assert.match(view, /src="\/assets\/ui\/expired\.png"/);
+  assert.match(view, /class="medicine-thumb" src="\/qa\/synthetic\.png"/);
+  assert.doesNotMatch(view, /<image[^>]*src=["']{{/);
+  const themes = JSON.parse(await readFile(join(project, 'theme.json'), 'utf8'));
+  for (const mode of ['light', 'dark']) {
+    for (const tab of app.tabBar.list) {
+      for (const key of [tab.iconPath, tab.selectedIconPath]) {
+        const file = themes[mode][key.slice(1)];
+        assert.match(file, /^assets\/ui\/[a-z-]+\.png$/);
+        const bytes = await readFile(join(project, file));
+        assert.equal(bytes.toString('ascii', 1, 4), 'PNG');
+      }
+    }
+  }
 });

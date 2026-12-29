@@ -1,3 +1,5 @@
+import { stockLocations, stockQuantity } from "../../services/inventory";
+import { quantityUnitShort } from "../../services/quantity-units";
 import { PURPOSE_TAG_OPTIONS } from "../../services/medicine-tags";
 import { api, ApiError, captureSessionIdentity, isCurrentSession } from "../../services/api";
 import { ensureLoggedIn } from "../../services/auth";
@@ -43,6 +45,8 @@ interface BatchView {
   quantityText: string;
   expiryText: string;
   storageText: string;
+  packageDate: string;
+  place: string;
   confirmedText: string;
   state: string;
   openingText: string;
@@ -64,8 +68,14 @@ interface LeafletPhotoView extends LeafletPhotoSummary {
 }
 
 interface MedicineDetailPageData {
+  quantityOriginal: MedicationBatchSummary | null;
+  quantityContext: string;
+  quantityChange: string;
+  quantityReentry: boolean;
   quantityPanelId: string;
+  quantityKeyboardHeight: number;
   quantityPanelInput: string;
+  quantityPreview: string;
   quantityPanelBusy: boolean;
   medicineId: string;
   medicineSummary: MedicationSummary | null;
@@ -114,6 +124,8 @@ interface MedicineDetailPageData {
   stockStatusText: string;
   attentionMessages: Array<{ title: string; text: string; kind: string }>;
   summaryQuantity: string;
+  summaryLocations: string;
+  summaryBatches: number;
   summaryExpiry: string;
   savingThreshold: boolean;
   restockBusy: boolean;
@@ -146,6 +158,25 @@ function quantityText(batch: MedicationBatchSummary): string {
   return `${batch.quantity} ${UNIT_LABELS[batch.unit] ?? "个单位"}`;
 }
 
+const emptyQuantity = {
+  quantityKeyboardHeight: 0,
+  quantityPanelId: "", quantityOriginal: null as MedicationBatchSummary | null, quantityContext: "", quantityChange: "",
+  quantityPanelInput: "", quantityPreview: "", quantityReentry: false,
+};
+
+function batchContext(batch: MedicationBatchSummary): string {
+  const view = toBatchView(batch);
+  return [view.place, view.title, view.packageDate].join(" · ");
+}
+
+function previewQuantity(batch: MedicationBatchSummary, input: string): string {
+  const unit = quantityUnitShort(batch.unit);
+  const original = batch.quantity === null ? "数量未知" : batch.quantity + unit;
+  const parsed = parseQuantityByUnit(input.trim(), batch.unit);
+  const next = !input.trim() ? "数量未知" : parsed === null ? "格式有误" : parsed + unit;
+  return "原值 " + original + " → 新值 " + next;
+}
+
 function toBatchView(batch: MedicationBatchSummary): BatchView {
   const opened = batch.openedState === "opened";
   const isOpenedPrioritized = batch.managementExpirySource === "opened" && Boolean(batch.openedExpiryDate);
@@ -160,12 +191,14 @@ function toBatchView(batch: MedicationBatchSummary): BatchView {
     canSplitOpen: batch.quantity !== null && batch.quantity > 1,
     maxOpenQuantity: batch.quantity === null ? 0 : Math.max(0, batch.quantity - 1),
     unitShort: UNIT_LABELS[batch.unit] ?? "个单位",
-    title: batch.lotNumber === null ? "批次号未记录" : `批次号 ${batch.lotNumber}`,
+    title: batch.lotNumber == null ? "批次号未记录" : `批次号 ${batch.lotNumber}`,
     quantityText: quantityText(batch),
     expiryText: batch.managementExpiryState?.label ?? batch.expiryState.label,
+    packageDate: batch.expiry.precision === "unknown" ? "效期未知" : batch.expiry.value || "效期未知",
+    place: batch.storageLocation?.trim() || "位置未填",
     storageText: batch.storageLocation === null ? "存放位置未记录" : `存放位置：${batch.storageLocation}`,
     confirmedText:
-      batch.confirmedUnitsPerPackage === null
+      batch.confirmedUnitsPerPackage == null
         ? ""
         : `每包装含 ${batch.confirmedUnitsPerPackage} 个最小单位（本人已确认）`,
     state: (batch.managementExpiryState?.state ?? batch.expiryState.state) === "expiring_soon"
@@ -247,8 +280,7 @@ function shanghaiToday(): string {
 
 Page({
   data: {
-    quantityPanelId: "",
-    quantityPanelInput: "",
+    ...emptyQuantity,
     quantityPanelBusy: false,
     medicineId: "",
     medicineSummary: null as MedicationSummary | null,
@@ -293,7 +325,7 @@ Page({
     thresholdUnitValues: UNIT_VALUES,
     stockStatusText: "库存待核对",
     attentionMessages: [] as Array<{ title: string; text: string; kind: string }>,
-    summaryQuantity: "",
+    summaryQuantity: "", summaryLocations: "", summaryBatches: 0,
     summaryExpiry: "",
     savingThreshold: false,
     restockBusy: false,
@@ -331,7 +363,7 @@ Page({
   coverSeq: 0,
   onHide(): void {
     ++this.refreshSeq; ++this.photoSeq; ++this.coverSeq; ++this.noteActionSeq; ++this.aiSummarySeq;
-    this.setData({ noteSubmitting: false });
+    this.setData({ noteSubmitting: false, quantityKeyboardHeight: 0 });
   },
   onUnload(): void {
     ++this.refreshSeq; ++this.photoSeq; ++this.coverSeq; ++this.photoActionSeq; ++this.noteActionSeq; ++this.aiSummarySeq;
@@ -348,9 +380,9 @@ Page({
     this.setData({ medicineSummary: null, name: "", specText: "", displayTags: [], metaText: "",
       leafletText: "", leafletBadge: "", aiSummary: "", aiSummaryLoading: false, aiSummaryError: "", leafletPhotos: [], batches: [], batchRecords: [],
       notes: [], noteInput: "", noteSubmitting: false, noteVisibilityIndex: 0, stockStatusText: "", thresholdEnabled: false,
-      attentionMessages: [], summaryQuantity: "", summaryExpiry: "",
+      attentionMessages: [], summaryQuantity: "", summaryLocations: "", summaryBatches: 0, summaryExpiry: "",
       thresholdQuantity: "", thresholdUnitIndex: 4, savingThreshold: false, restockBusy: false, busyBatchId: "",
-      quantityPanelId: "", quantityPanelInput: "", quantityPanelBusy: false,
+      ...emptyQuantity, quantityPanelBusy: false,
       coverPhotoPath: "", photoError: "", coverPhotoError: "", photoLoading: false,
       coverPhotoLoading: false, photoStatus: "", photoUploading: false, photoBusyId: "", openingSplitBatchId: "", openingSplitPreview: "",
       openingSplitQuantity: "1", openingSplitDate: "", openingSplitMode: "none", openingSplitModeIndex: 0,
@@ -444,7 +476,9 @@ Page({
         : "库存已达到提醒条件，请查看批次和低库存设置。";
       attentionMessages.push({ title: "库存不足", text: explanation, kind: "warning" });
     }
-    const summaryQuantity = activeBatches.length === 0 ? "暂无在库批次" : activeBatches.map(quantityText).join(" / ");
+    const summaryQuantity = activeBatches.length === 0 ? "暂无在库批次" : stockQuantity(activeBatches);
+    const locations = stockLocations(activeBatches);
+    const count = locations.filter(location => location.place).length;
     const expiryDates = activeBatches.flatMap((batch) => {
       const date = batch.managementExpiryDate !== undefined
         ? batch.managementExpiryDate
@@ -458,7 +492,16 @@ Page({
       const suffix = monthOnly ? "（按包装月份）" : batch.managementExpirySource === "opened" ? "（开封期优先）" : "";
       return [{ sortDate, label: `${monthOnly ? batch.expiry.value : date}${suffix}` }];
     }).sort((left, right) => left.sortDate.localeCompare(right.sortDate));
+    // 刷新详情不能把尚未确认的版本交给旧草稿。
+    const original = this.data.quantityOriginal;
+    const latest = original && activeBatches.find(batch => batch.id === original.id);
+    const unavailable = original && (!latest || medicine.isArchived);
+    if (unavailable) wx.showToast({ title: "这份库存已不可修改", icon: "none" });
     this.setData({
+      ...(unavailable ? emptyQuantity : {
+        quantityChange: latest && latest.version !== original?.version
+          ? "库存已更新 · " + batchContext(latest) + " · " + quantityText(latest) : "",
+      }),
       medicineSummary: medicine,
       name: medicine.name,
       specText: medicine.specification ?? "规格未记录",
@@ -482,6 +525,8 @@ Page({
       stockStatusText: stockLabel[medicine.stockStatus?.state ?? "unknown"] ?? "库存待核对",
       attentionMessages,
       summaryQuantity,
+      summaryBatches: activeBatches.length,
+      summaryLocations: count ? count + " 处" + (locations.length > count ? " + 未填" : "") : "未填写",
       summaryExpiry: expiryDates[0]?.label ?? "日期未知",
     });
   },
@@ -1121,26 +1166,49 @@ Page({
   onAdjustQuantity(event: { currentTarget: { dataset: { id?: string } } }): void {
     if (this.captureDetailAction() === null) return;
     const batch = this.data.medicineSummary?.batches.find((item) => item.id === event.currentTarget.dataset.id);
-    if (batch) this.setData({ quantityPanelId: batch.id, quantityPanelInput: batch.quantity === null ? "" : String(batch.quantity) });
+    if (!batch || batch.dispositionStatus === "handled" || this.data.medicineSummary?.isArchived) return;
+    const input = batch.quantity === null ? "" : String(batch.quantity);
+    this.setData({ ...emptyQuantity, quantityPanelId: batch.id, quantityOriginal: { ...batch },
+      quantityContext: batchContext(batch), quantityPanelInput: input, quantityPreview: previewQuantity(batch, input) });
   },
-  onQuantityPanelInput(event: { detail: { value: string } }): void { this.setData({ quantityPanelInput: event.detail.value }); },
-  onCancelQuantityPanel(): void { if (!this.data.quantityPanelBusy) this.setData({ quantityPanelId: "", quantityPanelInput: "" }); },
+  onReviewQuantity(): void {
+    if (!this.captureDetailAction() || this.data.quantityPanelBusy || !this.data.quantityChange || this.data.loading) return;
+    const batch = this.data.medicineSummary?.batches.find(item => item.id === this.data.quantityPanelId);
+    if (!batch || batch.dispositionStatus === "handled" || this.data.medicineSummary?.isArchived) return;
+    const reenter = this.data.quantityReentry || batch.unit !== this.data.quantityOriginal?.unit;
+    const input = reenter ? "" : this.data.quantityPanelInput;
+    this.setData({ quantityOriginal: { ...batch }, quantityChange: "", quantityContext: batchContext(batch),
+      quantityReentry: reenter, quantityPanelInput: input, quantityPreview: previewQuantity(batch, input) });
+  },
+  onQuantityKeyboard(event: { type: string; detail?: { height?: number } }): void {
+    if (!this.data.quantityPanelId) return;
+    const height = event.type === "blur" ? 0 : event.detail?.height;
+    if (typeof height === "number" && Number.isFinite(height) && height >= 0 && height !== this.data.quantityKeyboardHeight) {
+      this.setData({ quantityKeyboardHeight: height });
+    }
+  },
+  onQuantityPanelInput(event: { detail: { value: string } }): void {
+    const batch = this.data.quantityOriginal;
+    this.setData({ quantityPanelInput: event.detail.value, quantityReentry: false,
+      quantityPreview: batch ? previewQuantity(batch, event.detail.value) : "" });
+  },
+  onCancelQuantityPanel(): void { if (!this.data.quantityPanelBusy) this.setData({ ...emptyQuantity }); },
   onTapQuantityMask(): void {
     if (this.data.quantityPanelBusy) return;
-    const batch = this.data.medicineSummary?.batches.find((item) => item.id === this.data.quantityPanelId);
+    const batch = this.data.quantityOriginal;
     const current = batch && batch.quantity !== null ? String(batch.quantity) : "";
     if (this.data.quantityPanelInput.trim() !== current) {
       wx.showToast({ title: "请先取消或保存", icon: "none" });
       return;
     }
-    this.setData({ quantityPanelId: "", quantityPanelInput: "" });
+    this.onCancelQuantityPanel();
   },
   noop(): void {},
   async onSaveQuantityPanel(): Promise<void> {
     const action = this.captureDetailAction();
-    if (action === null || this.data.quantityPanelBusy) return;
-    const batch = this.data.medicineSummary?.batches.find((item) => item.id === this.data.quantityPanelId);
-    if (!batch) return;
+    if (action === null || this.data.quantityPanelBusy || this.data.quantityChange || this.data.quantityReentry) return;
+    const batch = this.data.quantityOriginal;
+    if (!batch || batch.id !== this.data.quantityPanelId) return;
     const input = this.data.quantityPanelInput;
     const raw = input.trim();
     const quantity = raw === "" ? null : parseQuantityByUnit(raw, batch.unit);
@@ -1153,12 +1221,18 @@ Page({
       if (!this.detailActionIsCurrent(action)) return;
       // 只收起本次提交的输入；等待回执时新输入的余量或新面板继续留给用户保存。
       if (this.data.quantityPanelId === batch.id && this.data.quantityPanelInput === input) {
-        this.setData({ quantityPanelId: "", quantityPanelInput: "" });
+        this.setData({ ...emptyQuantity });
       }
       this.setData({ quantityPanelBusy: false });
       await this.refresh();
     } catch (error) {
-      if (this.acceptDetailActionFailure(action, error)) wx.showToast({ title: error instanceof ApiError ? error.message : "余量未保存，请重试", icon: "none" });
+      if (!this.acceptDetailActionFailure(action, error)) return;
+      if (error instanceof ApiError && error.statusCode === 409) {
+        wx.showToast({ title: "库存已变动，请重新核对", icon: "none" });
+        await this.refresh();
+      } else {
+        wx.showToast({ title: error instanceof ApiError ? error.message : "余量未保存，请重试", icon: "none" });
+      }
     } finally {
       if (this.detailActionIsCurrent(action)) this.setData({ quantityPanelBusy: false });
     }
@@ -1177,7 +1251,7 @@ Page({
   /**
    * 只带入药品身份（ID 与名称）：剂量和时间必须由用户自己填写，
    * 不做任何自动推导。
-   * “用药计划”是 tabBar 页，navigateTo 无法打开；创建流程走独立非 tab 页。
+   * 内部用药计划保留独立创建页。
    */
   onTapCreatePlan(): void {
     const data = this.data as MedicineDetailPageData;

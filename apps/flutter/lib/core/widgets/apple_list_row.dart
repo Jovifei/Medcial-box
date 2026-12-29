@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 
+import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 
 /// A grouped settings row whose text can grow with Dynamic Type.
@@ -29,7 +30,7 @@ class AppleListRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final secondary = CupertinoColors.secondaryLabel.resolveFrom(context);
+    final secondary = AppSemanticColors.cabinetSecondary.resolveFrom(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         // Long action labels get their own line; chevrons and switches retain

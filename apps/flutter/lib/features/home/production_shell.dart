@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -10,6 +9,7 @@ import '../../core/theme/app_spacing.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_surfaces.dart';
+import '../../core/widgets/health_ui.dart';
 import '../../core/widgets/apple_list_row.dart';
 import '../../core/widgets/medicine_tags.dart';
 import '../../core/widgets/private_medicine_image.dart';
@@ -109,6 +109,7 @@ class _ProductionShellState extends State<ProductionShell>
             workflow: widget.services.workflow!,
             imageLoader: widget.services.privateMedicineImages,
             refreshVersion: cabinetRefreshVersion,
+            active: selectedIndex == 0,
             onAttention: () => setState(() => selectedIndex = 1),
             onManageFamily: () => setState(() {
               selectedIndex = 2;
@@ -126,10 +127,10 @@ class _ProductionShellState extends State<ProductionShell>
         ],
       ),
       bottomNavigationBar: CupertinoTabBar(
+        inactiveColor: AppSemanticColors.cabinetSecondary.resolveFrom(context),
         // iOS 底部栏：半透明真模糊（栏内建 BackdropFilter）+ 线性图标 + 触感反馈。
         backgroundColor:
-            View.of(context).platformDispatcher.platformBrightness ==
-                Brightness.dark
+            MediaQuery.platformBrightnessOf(context) == Brightness.dark
             ? const Color(0xC8161616)
             : const Color(0xD9FFFFFF),
         currentIndex: selectedIndex,
@@ -162,6 +163,19 @@ class _ProductionShellState extends State<ProductionShell>
   );
 }
 
+List<BatchRecord> _locationBatches(MedicineRecord medicine, String keyword) {
+  final query = keyword.trim().toLowerCase();
+  if (query.isEmpty) return const [];
+  return activeInventoryBatches(medicine)
+      .where(
+        (b) => (b.storageLocation ?? '').trim().toLowerCase().contains(query),
+      )
+      .toList();
+}
+
+bool _needsAttention(MedicineRecord medicine) =>
+    medicineAttention(medicine) != null || inventoryNeedsCheck(medicine);
+
 class CabinetHomePage extends StatefulWidget {
   const CabinetHomePage({
     super.key,
@@ -172,6 +186,7 @@ class CabinetHomePage extends StatefulWidget {
     this.onAttention,
     this.onManageFamily,
     this.refreshVersion = 0,
+    this.active = true,
   });
   final ApiMedicineRepository repository;
   final ApiFamilyRepository familyRepository;
@@ -180,6 +195,7 @@ class CabinetHomePage extends StatefulWidget {
   final VoidCallback? onAttention;
   final VoidCallback? onManageFamily;
   final int refreshVersion;
+  final bool active;
 
   @override
   State<CabinetHomePage> createState() => _CabinetHomePageState();
@@ -198,6 +214,8 @@ enum MedicineFilter {
 class _CabinetHomePageState extends State<CabinetHomePage> {
   late PrivateMedicineImageLoader imageLoader;
   int _loadSequence = 0;
+  late final AppLifecycleListener _lifecycle;
+  bool _refreshOnReturn = false;
   List<Map<String, dynamic>>? attention;
   bool attentionUnavailable = false;
   final searchController = TextEditingController();
@@ -273,9 +291,31 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(
+      onRestart: () {
+        _refreshOnReturn = true;
+        _refreshIfVisible();
+      },
+    );
     imageLoader =
         widget.imageLoader ?? PrivateMedicineImageLoader(widget.workflow.api);
     initialLoad = _load();
+  }
+
+  // 详情或编辑弹层仍在前面时，等路由重新可见再读，避免覆盖草稿。
+  void _refreshIfVisible() {
+    if (!_refreshOnReturn ||
+        !widget.active ||
+        ModalRoute.isCurrentOf(context) == false) {
+      return;
+    }
+    initialLoad = _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _refreshIfVisible();
   }
 
   @override
@@ -297,11 +337,14 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
       initialLoad = _load();
     } else if (oldWidget.refreshVersion != widget.refreshVersion) {
       initialLoad = _load();
+    } else if (!oldWidget.active && widget.active) {
+      _refreshIfVisible();
     }
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _loadSequence++;
     searchController.dispose();
     if (widget.imageLoader == null) imageLoader.dispose();
@@ -309,6 +352,7 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
   }
 
   Future<void> _load() async {
+    _refreshOnReturn = false;
     final sequence = ++_loadSequence;
     if (mounted) {
       setState(() {
@@ -397,8 +441,9 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
       return true;
     }).toList();
     String? expiry(MedicineRecord medicine) {
+      final local = _locationBatches(medicine, keyword);
       final dates =
-          medicine.batches
+          (local.isEmpty ? medicine.batches : local)
               .where((batch) => batch.dispositionStatus != 'handled')
               .map((batch) => batch.managementExpiryDate)
               .whereType<String>()
@@ -432,7 +477,9 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
       .toList();
 
   bool _matches(MedicineRecord medicine, MedicineFilter criterion) {
-    final batches = activeInventoryBatches(medicine);
+    final local = _locationBatches(medicine, keyword);
+    final batches = local.isEmpty ? activeInventoryBatches(medicine) : local;
+    final scoped = local.isEmpty ? medicine : medicine.copyWith(batches: local);
     return switch (criterion) {
       MedicineFilter.all => true,
       MedicineFilter.expired => batches.any((b) => b.isExpired),
@@ -442,90 +489,62 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
             _matches(medicine, MedicineFilter.expiring),
       MedicineFilter.lowStock =>
         (batches.isNotEmpty && medicine.stockStatus == 'low') ||
-            medicineIsExhausted(medicine),
+            medicineIsExhausted(scoped),
       MedicineFilter.missingInfo => _needsInfo(medicine),
-      MedicineFilter.unknown => inventoryNeedsCheck(medicine),
+      MedicineFilter.unknown => inventoryNeedsCheck(scoped),
     };
   }
 
   Widget _risks(List<MedicineRecord> matches) {
-    final colors = CupertinoTheme.of(context);
-    final warning = AppSemanticColors.warningLabel.resolveFrom(context);
-    final entries = [
-      (
-        MedicineFilter.expired,
-        '已过期',
-        AppSemanticColors.dangerLabel.resolveFrom(context),
-      ),
-      (MedicineFilter.expiring, '临期', warning),
-      (MedicineFilter.lowStock, '低库存', warning),
-      (
-        MedicineFilter.unknown,
-        '待核对',
-        CupertinoColors.label.resolveFrom(context),
-      ),
-    ];
-    return Container(
-      margin: const EdgeInsets.only(top: 12),
-      decoration: BoxDecoration(
-        color: CupertinoColors.secondarySystemGroupedBackground.resolveFrom(
-          context,
-        ),
-        borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final scaled = MediaQuery.textScalerOf(context).scale(13);
-          final columns = constraints.maxWidth >= 4 * (scaled * 3 + 22) ? 4 : 2;
-          return Wrap(
-            children: [
-              for (final (criterion, label, color) in entries)
-                SizedBox(
-                  width: constraints.maxWidth / columns,
-                  child: Semantics(
-                    selected: filter == criterion,
-                    child: CupertinoButton(
-                      key: ValueKey('risk-${criterion.name}'),
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      minimumSize: const Size(48, 48),
-                      onPressed: () => setState(() {
-                        filter = filter == criterion
-                            ? MedicineFilter.all
-                            : criterion;
-                      }),
-                      child: Column(
-                        children: [
-                          Text(
-                            '${matches.where((m) => _matches(m, criterion)).length}',
-                            style: AppType.title2.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: color,
-                            ),
-                          ),
-                          Text(
-                            label,
-                            style: AppType.subhead.copyWith(
-                              color: filter == criterion
-                                  ? colors.primaryColor
-                                  : CupertinoColors.secondaryLabel.resolveFrom(
-                                      context,
-                                    ),
-                              decoration: filter == criterion
-                                  ? TextDecoration.underline
-                                  : null,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          );
-        },
+    const criteria = {
+      StockSignal.expired: MedicineFilter.expired,
+      StockSignal.due: MedicineFilter.expiring,
+      StockSignal.low: MedicineFilter.lowStock,
+      StockSignal.check: MedicineFilter.unknown,
+    };
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: StockSignalStrip(
+        items: [
+          for (final entry in criteria.entries)
+            (
+              signal: entry.key,
+              count: matches.where((m) => _matches(m, entry.value)).length,
+              selected: filter == entry.value,
+              key: ValueKey('risk-${entry.value.name}'),
+            ),
+        ],
+        onSelect: (signal) => setState(() {
+          final next = criteria[signal]!;
+          filter = filter == next ? MedicineFilter.all : next;
+        }),
       ),
     );
   }
+
+  void _showAttention() {
+    if (widget.onAttention case final show?) {
+      show();
+    } else {
+      context.go('/home?tab=pending');
+    }
+  }
+
+  Widget _filterButton() => IconButton(
+    tooltip: '筛选与排序',
+    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+    onPressed: _showFilterSheet,
+    icon: Badge(
+      backgroundColor: AppSemanticColors.dangerLabel.resolveFrom(context),
+      textColor: CupertinoColors.systemBackground.resolveFrom(context),
+      isLabelVisible: _filterCount > 0,
+      label: Text('$_filterCount'),
+      child: Icon(
+        CupertinoIcons.slider_horizontal_3,
+        color: AppSemanticColors.cabinetLink.resolveFrom(context),
+      ),
+    ),
+  );
 
   Future<void> _refresh() async {
     await _load();
@@ -533,68 +552,100 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark =
-        View.of(context).platformDispatcher.platformBrightness ==
-        Brightness.dark;
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final isDark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
+    final label = CupertinoColors.label.resolveFrom(context);
+    final secondary = AppSemanticColors.cabinetSecondary.resolveFrom(context);
+    final accent = AppSemanticColors.cabinetLink.resolveFrom(context);
+    final scaled = MediaQuery.textScalerOf(context).scale(15);
     return Scaffold(
-      backgroundColor: Colors.transparent,
+      backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(
+        context,
+      ),
       appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        titleSpacing: 8,
-        title: TextButton.icon(
-          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-          onPressed:
-              widget.onManageFamily ??
-              () => context.go('/home?tab=my&section=family'),
-          icon: const Icon(CupertinoIcons.house, size: 20),
-          label: Text(
-            family?.name ?? '家庭药箱',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppType.headline.copyWith(
-              color: CupertinoColors.label.resolveFrom(context),
-            ),
-          ),
+        automaticallyImplyLeading: false,
+        backgroundColor: CupertinoColors.systemGroupedBackground.resolveFrom(
+          context,
         ),
-        flexibleSpace: ClipRect(
-          // iOS 导航层玻璃：内容滚到栏下时实时模糊（DESIGN.md 允许的材质位置）。
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-            child: Container(
-              color: isDark ? const Color(0xB3000000) : const Color(0xC2FFFFFF),
+        systemOverlayStyle:
+            (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+                .copyWith(statusBarColor: Colors.transparent),
+        centerTitle: false,
+        titleSpacing: 16,
+        toolbarHeight: scaled > 21 ? 88 : 64,
+        title: Row(
+          children: [
+            Semantics(
+              header: true,
+              container: true,
+              child: Text(
+                '药箱',
+                style: AppType.largeTitle.copyWith(color: label),
+              ),
             ),
-          ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Semantics(
+                  container: true,
+                  child: CupertinoButton(
+                    key: const Key('cabinet-family'),
+                    minimumSize: const Size(48, 48),
+                    padding: EdgeInsets.zero,
+                    onPressed:
+                        widget.onManageFamily ??
+                        () => context.go('/home?tab=my&section=family'),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            family?.name ?? '家庭药箱',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppType.callout.copyWith(color: secondary),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          CupertinoIcons.chevron_down_circle_fill,
+                          size: 16,
+                          color: secondary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
         actions: [
-          IconButton(
-            tooltip: '筛选与排序',
-            onPressed: _showFilterSheet,
-            icon: Badge(
-              isLabelVisible: _filterCount > 0,
-              label: Text('$_filterCount'),
-              child: const Icon(CupertinoIcons.slider_horizontal_3),
+          CupertinoButton(
+            key: const Key('cabinet-add'),
+            onPressed: _openEntry,
+            minimumSize: const Size(48, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  CupertinoIcons.plus_circle_fill,
+                  color: CupertinoTheme.of(context).primaryColor,
+                  size: 25,
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  '录入',
+                  style: AppType.body.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: accent,
+                  ),
+                ),
+              ],
             ),
           ),
-          IconButton(
-            tooltip: '关注事项',
-            onPressed:
-                widget.onAttention ?? () => context.go('/home?tab=pending'),
-            icon: const Icon(CupertinoIcons.bell),
-          ),
         ],
-      ),
-      floatingActionButton: Padding(
-        padding: EdgeInsets.only(bottom: bottomInset),
-        child: FloatingActionButton.extended(
-          heroTag: 'cabinet-add-medicine',
-          onPressed: _openEntry,
-          tooltip: '添加药品',
-          icon: const Icon(CupertinoIcons.add),
-          label: const Text('录入'),
-        ),
       ),
       body: AnimatedBuilder(
         animation: widget.repository,
@@ -606,7 +657,7 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: EdgeInsets.fromLTRB(16, 4, 16, bottomInset + 100),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
               children: [
                 if (widget.repository.isOffline)
                   _ConnectionBanner(
@@ -632,168 +683,191 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
                       ],
                     ),
                   ),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: ValueListenableBuilder<TextEditingValue>(
-                    valueListenable: searchController,
-                    builder: (context, textValue, _) {
-                      // D1：自带清除按钮的命中区仅 18dp。隐藏它，改用右侧
-                      // 48x48 覆盖按钮承接同一图标位置（图标中心距输入框右缘
-                      // 14dp）与清除行为；后缀原占的 23dp 由右内边距补回，
-                      // 文字排版与原来一致。
-                      final hasText = textValue.text.isNotEmpty;
-                      final iconSize = MediaQuery.textScalerOf(context)
-                          .scale(18);
-                      return Stack(
-                        children: [
-                          CupertinoSearchTextField(
-                            controller: searchController,
-                            onChanged: (value) =>
-                                setState(() => keyword = value.trim()),
-                            placeholder: '搜索药名、成分或存放位置',
-                            style: AppType.body,
-                            padding: EdgeInsets.fromLTRB(
-                              8,
-                              14,
-                              hasText ? 13 + iconSize : 8,
-                              14,
-                            ),
-                            itemSize: 18,
-                            suffixMode: OverlayVisibilityMode.never,
-                          ),
-                          if (hasText)
-                            Positioned.fill(
-                              child: Align(
-                                alignment: Alignment.centerRight,
-                                child: SizedBox(
-                                  width: 48,
-                                  height: 48,
-                                  child: CupertinoButton(
-                                    key: const Key('cabinet-search-clear'),
-                                    padding: EdgeInsets.zero,
-                                    minimumSize: const Size(48, 48),
-                                    alignment: Alignment.centerRight,
-                                    onPressed: () {
-                                      searchController.clear();
-                                      setState(() => keyword = '');
-                                    },
-                                    child: Padding(
-                                      padding: const EdgeInsets.only(right: 5),
-                                      child: Icon(
-                                        CupertinoIcons.xmark_circle_fill,
-                                        size: iconSize,
-                                        color: CupertinoColors.secondaryLabel
-                                            .resolveFrom(context),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        child: ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: searchController,
+                          builder: (context, textValue, _) {
+                            // D1：自带清除按钮的命中区仅 18dp。隐藏它，改用右侧
+                            // 48x48 覆盖按钮承接同一图标位置（图标中心距输入框右缘
+                            // 14dp）与清除行为；后缀原占的 23dp 由右内边距补回，
+                            // 文字排版与原来一致。
+                            final hasText = textValue.text.isNotEmpty;
+                            final iconSize = MediaQuery.textScalerOf(context)
+                                .scale(18);
+                            return Stack(
+                              children: [
+                                CupertinoSearchTextField(
+                                  backgroundColor: CupertinoColors
+                                      .tertiarySystemFill
+                                      .resolveFrom(context),
+                                  borderRadius: BorderRadius.circular(13),
+                                  controller: searchController,
+                                  onChanged: (value) =>
+                                      setState(() => keyword = value.trim()),
+                                  placeholder: scaled > 21
+                                      ? '药名或位置'
+                                      : '搜索药名、成分或存放位置',
+                                  placeholderStyle: AppType.body.copyWith(
+                                    color: AppSemanticColors.cabinetSecondary
+                                        .resolveFrom(context),
+                                  ),
+                                  style: AppType.body,
+                                  padding: EdgeInsets.fromLTRB(
+                                    8,
+                                    14,
+                                    hasText ? 13 + iconSize : 8,
+                                    14,
+                                  ),
+                                  itemSize: 18,
+                                  suffixMode: OverlayVisibilityMode.never,
+                                ),
+                                if (hasText)
+                                  Positioned.fill(
+                                    child: Align(
+                                      alignment: Alignment.centerRight,
+                                      child: SizedBox(
+                                        width: 48,
+                                        height: 48,
+                                        child: CupertinoButton(
+                                          key: const Key(
+                                            'cabinet-search-clear',
+                                          ),
+                                          padding: EdgeInsets.zero,
+                                          minimumSize: const Size(48, 48),
+                                          alignment: Alignment.centerRight,
+                                          onPressed: () {
+                                            searchController.clear();
+                                            setState(() => keyword = '');
+                                          },
+                                          child: Padding(
+                                            padding: const EdgeInsets.only(
+                                              right: 5,
+                                            ),
+                                            child: Icon(
+                                              CupertinoIcons.xmark_circle_fill,
+                                              semanticLabel: '清除搜索',
+                                              size: iconSize,
+                                              color: AppSemanticColors
+                                                  .cabinetSecondary
+                                                  .resolveFrom(context),
+                                            ),
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      );
-                    },
-                  ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                    _filterButton(),
+                  ],
                 ),
                 if (widget.repository.medicines.isNotEmpty) _risks(matches),
-                if (widget.repository.medicines.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
+                if (widget.repository.medicines.isNotEmpty ||
+                    _actionable.isNotEmpty)
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    children: [
+                      if (widget.repository.medicines.isNotEmpty)
                         Text(
                           _filterSummary.isEmpty
                               ? '共 ${widget.repository.medicines.length} 种 · $_sortLabel'
                               : '显示 ${visible.length} / ${widget.repository.medicines.length} 种 · $_sortLabel',
-                          style: AppType.subhead.copyWith(
-                            color: CupertinoColors.secondaryLabel.resolveFrom(
-                              context,
-                            ),
-                          ),
+                          style: AppType.subhead.copyWith(color: secondary),
                         ),
-                        if (_filterSummary.isNotEmpty || _filterCount > 0)
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 12,
-                                  ),
-                                  child: Text(
-                                    _filterSummary.isEmpty
-                                        ? '已调整排序'
-                                        : _filterSummary,
-                                    style: AppType.subhead,
-                                  ),
+                      if (keyword.isEmpty &&
+                          _filterCount == 0 &&
+                          _actionable.isNotEmpty)
+                        Builder(
+                          builder: (context) {
+                            final count = _actionable
+                                .map((item) => item['medicineId'])
+                                .whereType<String>()
+                                .where((id) => id.isNotEmpty)
+                                .toSet()
+                                .length;
+                            final stocktake = _actionable.any(
+                              (item) =>
+                                  item['type'] == 'stocktake_due' &&
+                                  item['medicineId'] == null,
+                            );
+                            final parts = <String>[
+                              if (count > 0) '提醒事项 $count 种',
+                              if (stocktake) '药箱盘点',
+                            ];
+                            if (parts.isEmpty) return const SizedBox.shrink();
+                            return Semantics(
+                              container: true,
+                              child: CupertinoButton(
+                                minimumSize: const Size(48, 48),
+                                padding: EdgeInsets.zero,
+                                onPressed: _showAttention,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        parts.join(' · '),
+                                        style: AppType.subhead.copyWith(
+                                          color: accent,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 3),
+                                    Icon(
+                                      CupertinoIcons.chevron_forward,
+                                      color: accent,
+                                      size: 13,
+                                    ),
+                                  ],
                                 ),
                               ),
-                              CupertinoButton(
-                                key: const Key('cabinet-clear-filters'),
-                                minimumSize: const Size(48, 48),
-                                padding: const EdgeInsets.only(left: 12),
-                                onPressed: _clearSearchAndFilters,
-                                child: const Text('清除', style: AppType.body),
-                              ),
-                            ],
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                if (_filterSummary.isNotEmpty || _filterCount > 0)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _filterSummary.isEmpty ? '已调整排序' : _filterSummary,
+                          style: AppType.subhead.copyWith(color: label),
+                        ),
+                      ),
+                      Semantics(
+                        container: true,
+                        child: CupertinoButton(
+                          key: const Key('cabinet-clear-filters'),
+                          minimumSize: const Size(48, 48),
+                          padding: const EdgeInsets.only(left: 12),
+                          onPressed: _clearSearchAndFilters,
+                          child: Text(
+                            '清除',
+                            semanticsLabel: '清除全部筛选',
+                            style: AppType.body.copyWith(color: accent),
                           ),
-                      ],
-                    ),
+                        ),
+                      ),
+                    ],
                   ),
                 if (attentionUnavailable)
                   TextButton.icon(
                     onPressed: _refresh,
-                    icon: const Icon(Icons.refresh),
+                    icon: const Icon(CupertinoIcons.refresh),
                     label: const Text('关注事项暂不可用，点击重试'),
                   ),
-                if (keyword.isEmpty &&
-                    _filterCount == 0 &&
-                    _actionable.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Builder(
-                    builder: (context) {
-                      final count = _actionable
-                          .map((item) => item['medicineId'])
-                          .whereType<String>()
-                          .where((id) => id.isNotEmpty)
-                          .toSet()
-                          .length;
-                      final stocktake = _actionable.any(
-                        (item) =>
-                            item['type'] == 'stocktake_due' &&
-                            item['medicineId'] == null,
-                      );
-                      final parts = <String>[
-                        if (count > 0) '提醒事项 $count 种',
-                        if (stocktake) '药箱盘点',
-                      ];
-                      if (parts.isEmpty) return const SizedBox.shrink();
-                      return Container(
-                        decoration: BoxDecoration(
-                          color: CupertinoColors.secondarySystemBackground
-                              .resolveFrom(context),
-                          borderRadius: BorderRadius.circular(
-                            AppSpacing.cardRadius,
-                          ),
-                        ),
-                        child: AppleListRow(
-                          leading: const Icon(
-                            CupertinoIcons.exclamationmark_circle,
-                            size: 20,
-                            color: CupertinoColors.systemOrange,
-                          ),
-                          title: Text(parts.join(' · '), style: AppType.body),
-                          trailing: const CupertinoListTileChevron(),
-                          onTap:
-                              widget.onAttention ??
-                              () => context.go('/home?tab=pending'),
-                        ),
-                      );
-                    },
-                  ),
-                ],
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 if (widget.repository.medicines.isEmpty && loading)
                   const Center(child: CupertinoActivityIndicator())
                 else if (widget.repository.medicines.isEmpty && failure != null)
@@ -810,18 +884,15 @@ class _CabinetHomePageState extends State<CabinetHomePage> {
                           title: null,
                           medicines: visible,
                           keyword: keyword,
+                          filter: filter,
                           imageLoader: imageLoader,
                         );
                       }
                       final needsAttention = visible
-                          .where(
-                            (medicine) => medicineAttention(medicine) != null,
-                          )
+                          .where(_needsAttention)
                           .toList();
                       final other = visible
-                          .where(
-                            (medicine) => medicineAttention(medicine) == null,
-                          )
+                          .where((medicine) => !_needsAttention(medicine))
                           .toList();
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1061,11 +1132,13 @@ class _MedicineSection extends StatelessWidget {
   final String keyword;
   const _MedicineSection({
     this.keyword = "",
+    this.filter = MedicineFilter.all,
     required this.title,
     required this.medicines,
     required this.imageLoader,
   });
 
+  final MedicineFilter filter;
   final String? title;
   final List<MedicineRecord> medicines;
   final PrivateMedicineImageLoader imageLoader;
@@ -1079,11 +1152,21 @@ class _MedicineSection extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: 8),
           child: Row(
             children: [
-              Expanded(child: Text(title!, style: AppType.headline)),
+              Expanded(
+                child: Text(
+                  title!,
+                  style: AppType.title3.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: CupertinoColors.label.resolveFrom(context),
+                  ),
+                ),
+              ),
               Text(
                 '${medicines.length} 项',
                 style: AppType.subhead.copyWith(
-                  color: CupertinoColors.secondaryLabel.resolveFrom(context),
+                  color: AppSemanticColors.cabinetSecondary.resolveFrom(
+                    context,
+                  ),
                 ),
               ),
             ],
@@ -1091,7 +1174,9 @@ class _MedicineSection extends StatelessWidget {
         ),
       Container(
         decoration: BoxDecoration(
-          color: CupertinoColors.secondarySystemBackground.resolveFrom(context),
+          color: CupertinoColors.secondarySystemGroupedBackground.resolveFrom(
+            context,
+          ),
           borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
         ),
         clipBehavior: Clip.antiAlias,
@@ -1110,6 +1195,7 @@ class _MedicineSection extends StatelessWidget {
                 medicine: medicines[i],
                 imageLoader: imageLoader,
                 keyword: keyword,
+                filter: filter,
               ),
             ],
           ],
@@ -1125,7 +1211,9 @@ class _MedicineRow extends StatefulWidget {
     required this.medicine,
     required this.imageLoader,
     required this.keyword,
+    required this.filter,
   });
+  final MedicineFilter filter;
   final MedicineRecord medicine;
   final PrivateMedicineImageLoader imageLoader;
   final String keyword;
@@ -1139,17 +1227,42 @@ class _MedicineRowState extends State<_MedicineRow> {
   Widget build(BuildContext context) {
     final medicine = widget.medicine;
     final locations = inventoryLocations(medicine);
-    final query = widget.keyword.toLowerCase();
-    final batches = activeInventoryBatches(medicine);
+    final local = _locationBatches(medicine, widget.keyword);
+    final hit =
+        local
+            .where(
+              (b) => switch (widget.filter) {
+                MedicineFilter.expired => b.isExpired,
+                MedicineFilter.expiring => isExpiringBatch(b),
+                MedicineFilter.expiry => b.isExpired || isExpiringBatch(b),
+                MedicineFilter.unknown =>
+                  b.quantity == null ||
+                      b.managementExpiryState.state == 'unknown' ||
+                      (b.openedState == 'opened' && b.openedExpiryDate == null),
+                MedicineFilter.lowStock => b.quantity == 0,
+                _ => true,
+              },
+            )
+            .firstOrNull ??
+        local.firstOrNull;
+    final matched = hit?.storageLocation?.trim();
+    final scoped = matched == null
+        ? medicine
+        : medicine.copyWith(batches: locations[matched]);
+    final batches = activeInventoryBatches(scoped);
     batches.sort(
       (a, b) => (batchInventoryExpiry(a)?.sortKey ?? 'z').compareTo(
         batchInventoryExpiry(b)?.sortKey ?? 'z',
       ),
     );
     final batch = batches.firstOrNull;
-    final matched = locations.keys
-        .where((p) => query.isNotEmpty && p.toLowerCase().contains(query))
-        .firstOrNull;
+    final expiredElsewhere = matched == null
+        ? null
+        : locations.keys
+              .where(
+                (p) => p != matched && locations[p]!.any((b) => b.isExpired),
+              )
+              .firstOrNull;
     final place = matched ?? batch?.storageLocation?.trim() ?? '';
     final many = locations.length > 1;
     final count = locations.keys.where((key) => key.isNotEmpty).length;
@@ -1157,7 +1270,7 @@ class _MedicineRowState extends State<_MedicineRow> {
         ? inventoryQuantity(locations[matched]!)
         : inventoryQuantity(batches);
     final label = place.isEmpty ? '位置未填' : place;
-    final secondary = CupertinoColors.secondaryLabel.resolveFrom(context);
+    final secondary = AppSemanticColors.cabinetSecondary.resolveFrom(context);
     final primary = CupertinoColors.label.resolveFrom(context);
     final multiLabel = locations.containsKey('') ? '查看位置' : '共 $count 处';
     final grouped = <String>[
@@ -1166,154 +1279,289 @@ class _MedicineRowState extends State<_MedicineRow> {
     ];
     final earliest = batch == null ? null : batchInventoryExpiry(batch)?.label;
     final scale = MediaQuery.textScalerOf(context).scale(15);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          InkWell(
-            onTap: () => context.push('/medicine/${medicine.id}'),
-            child: Row(
+    final quantityLabel =
+        '${matched != null && many
+            ? "此处 "
+            : many
+            ? "共 "
+            : ""}$quantity';
+    final placeLabel = matched != null || !many
+        ? label
+        : [for (final key in locations.keys.take(2)) key.isEmpty ? '位置未填' : key]
+                  .join(' / ') +
+              (locations.length > 2 ? ' 等 ${locations.length} 处' : '');
+    final dateLabel = many && matched == null && earliest != null
+        ? '最早 $earliest · $label'
+        : '最早 ${earliest ?? "待补充"}';
+    final wide = scale <= 21 && quantityLabel.length <= 7;
+    const arrowSize = 14.0;
+    const arrowGap = 5.0;
+    final lineHeight =
+        MediaQuery.textScalerOf(context).scale(AppType.headline.fontSize!) *
+        AppType.headline.height!;
+    final value = Text(
+      quantityLabel,
+      textAlign: TextAlign.end,
+      style: AppType.headline.copyWith(color: primary),
+    );
+    final action = CupertinoButton(
+      key: ValueKey('places-${medicine.id}'),
+      minimumSize: const Size(48, 48),
+      padding: EdgeInsets.zero,
+      onPressed: () => setState(() => expanded = !expanded),
+      child: Semantics(
+        expanded: expanded,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                multiLabel,
+                style: AppType.callout.copyWith(
+                  color: AppSemanticColors.cabinetLink.resolveFrom(context),
+                ),
+              ),
+            ),
+            const SizedBox(width: 3),
+            Icon(
+              expanded
+                  ? CupertinoIcons.chevron_up
+                  : CupertinoIcons.chevron_down,
+              size: 13,
+            ),
+          ],
+        ),
+      ),
+    );
+    return Semantics(
+      container: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (scale <= 21) ...[
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: PrivateMedicineImage(
-                      loader: widget.imageLoader,
-                      medicineId: medicine.id,
-                      photoId: medicine.coverPhotoId,
-                      width: 44,
-                      height: 44,
-                      fit: BoxFit.cover,
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: PrivateMedicineImage(
+                        loader: widget.imageLoader,
+                        medicineId: medicine.id,
+                        photoId: medicine.coverPhotoId,
+                        width: 44,
+                        height: 44,
+                        fit: BoxFit.cover,
+                        placeholderTint: switch (medicineAttention(scoped)) {
+                          MedicineAttention.expired =>
+                            AppSemanticColors.systemPink,
+                          MedicineAttention.expiring =>
+                            AppSemanticColors.systemOrange,
+                          MedicineAttention.low ||
+                          MedicineAttention.exhausted =>
+                            AppSemanticColors.systemIndigo,
+                          null => AppSemanticColors.systemBlue,
+                        },
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 12),
                 ],
                 Expanded(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        medicine.name,
-                        style: AppType.headline.copyWith(color: primary),
+                      InkWell(
+                        onTap: () => context.push('/medicine/${medicine.id}'),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      medicine.name,
+                                      style: AppType.headline.copyWith(
+                                        color: primary,
+                                      ),
+                                    ),
+                                  ),
+                                  if (wide) ...[
+                                    const SizedBox(width: 8),
+                                    value,
+                                  ],
+                                  const SizedBox(width: arrowGap),
+                                  SizedBox(
+                                    height: lineHeight,
+                                    child: Icon(
+                                      CupertinoIcons.chevron_forward,
+                                      size: arrowSize,
+                                      color: CupertinoColors.tertiaryLabel
+                                          .resolveFrom(context),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (!wide)
+                                Padding(
+                                  padding: const EdgeInsetsDirectional.only(
+                                    end: arrowGap + arrowSize,
+                                  ),
+                                  child: Align(
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: value,
+                                  ),
+                                ),
+                              if (medicine.specification?.trim().isNotEmpty ??
+                                  false)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Text(
+                                    medicine.specificationDisplay,
+                                    style: AppType.subhead.copyWith(
+                                      color: secondary,
+                                    ),
+                                  ),
+                                ),
+                              if (batch != null && !many) ...[
+                                const SizedBox(height: 4),
+                                _PlaceName(placeLabel),
+                              ],
+                            ],
+                          ),
+                        ),
                       ),
-                      if (medicine.specificationDisplay.isNotEmpty)
-                        Text(
-                          medicine.specificationDisplay,
-                          style: AppType.subhead.copyWith(color: secondary),
+                      if (many)
+                        if (scale <= 21)
+                          Row(
+                            children: [
+                              Expanded(child: _PlaceName(placeLabel)),
+                              const SizedBox(width: 6),
+                              action,
+                            ],
+                          )
+                        else ...[
+                          _PlaceName(placeLabel),
+                          Align(alignment: Alignment.centerLeft, child: action),
+                        ],
+                      Padding(
+                        padding: EdgeInsets.only(top: many ? 0 : 5),
+                        child: Wrap(
+                          alignment: WrapAlignment.start,
+                          spacing: 8,
+                          runSpacing: 3,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            _MedicineStatus(medicine: scoped, batch: batch),
+                            if (earliest != null)
+                              Text(
+                                dateLabel,
+                                style: AppType.footnote.copyWith(
+                                  color: secondary,
+                                ),
+                              ),
+                          ],
                         ),
-                      if (batch != null)
-                        Text(
-                          '最早 ${earliest ?? "待补充"}',
-                          style: AppType.subhead.copyWith(color: secondary),
-                        ),
-                      if (scale > 21)
-                        _MedicineStatus(medicine: medicine, batch: batch),
+                      ),
                     ],
                   ),
-                ),
-                if (scale <= 21) ...[
-                  const SizedBox(width: 6),
-                  _MedicineStatus(medicine: medicine, batch: batch),
-                ],
-                Icon(
-                  CupertinoIcons.chevron_forward,
-                  size: 15,
-                  color: secondary,
                 ),
               ],
             ),
-          ),
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 10,
-            children: [
-              if (batch != null)
-                Text.rich(
-                  TextSpan(
+            if (expiredElsewhere != null)
+              Text(
+                '${expiredElsewhere.isEmpty ? "位置未填处" : expiredElsewhere}另有已过期批次',
+                style: AppType.subhead.copyWith(
+                  color: AppSemanticColors.dangerLabel.resolveFrom(context),
+                ),
+              ),
+            if (many && expanded)
+              for (final location in grouped)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      WidgetSpan(
-                        alignment: PlaceholderAlignment.middle,
-                        child: Icon(
-                          CupertinoIcons.location_solid,
-                          size: 16,
-                          color: secondary,
+                      Expanded(
+                        child: Text(
+                          location.isEmpty ? '位置未填' : location,
+                          style: AppType.body.copyWith(color: primary),
                         ),
                       ),
-                      TextSpan(text: ' $label'),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        flex: 2,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            for (final b in locations[location]!) ...[
+                              Text(
+                                inventoryQuantity([b]),
+                                textAlign: TextAlign.end,
+                                style: AppType.body.copyWith(color: primary),
+                              ),
+                              Text(
+                                [
+                                  if (b.isExpired)
+                                    '已过期'
+                                  else if (isExpiringBatch(b))
+                                    '临期',
+                                  if (b.managementExpirySource == 'opened')
+                                    '开封期',
+                                  batchInventoryExpiry(b)?.label ?? '效期未知',
+                                ].join(' · '),
+                                textAlign: TextAlign.end,
+                                style: AppType.subhead.copyWith(
+                                  color: b.isExpired
+                                      ? AppSemanticColors.dangerLabel
+                                            .resolveFrom(context)
+                                      : secondary,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
                     ],
                   ),
-                  style: AppType.callout.copyWith(
-                    color: matched != null
-                        ? CupertinoTheme.of(context).primaryColor
-                        : primary,
-                  ),
                 ),
-              Text(
-                '${matched != null && many
-                    ? "此处 "
-                    : many
-                    ? "共 "
-                    : ""}$quantity',
-                style: AppType.headline.copyWith(color: primary),
-              ),
-              if (many)
-                Semantics(
-                  expanded: expanded,
-                  child: CupertinoButton(
-                    key: ValueKey('places-${medicine.id}'),
-                    minimumSize: const Size(48, 48),
-                    padding: EdgeInsets.zero,
-                    onPressed: () => setState(() => expanded = !expanded),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          multiLabel,
-                          style: AppType.callout.copyWith(
-                            color: CupertinoTheme.of(context).primaryColor,
-                          ),
-                        ),
-                        Icon(
-                          expanded
-                              ? CupertinoIcons.chevron_up
-                              : CupertinoIcons.chevron_down,
-                          size: 14,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          if (many && expanded)
-            for (final location in grouped)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        location.isEmpty ? '位置未填' : location,
-                        style: AppType.body,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        inventoryQuantity(locations[location]!),
-                        textAlign: TextAlign.end,
-                        style: AppType.body,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-        ],
+          ],
+        ),
       ),
     );
   }
+}
+
+class _PlaceName extends StatelessWidget {
+  const _PlaceName(this.place);
+  final String place;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.center,
+    children: [
+      Icon(
+        CupertinoIcons.location_solid,
+        size: 14,
+        color: AppSemanticColors.cabinetSecondary.resolveFrom(context),
+      ),
+      const SizedBox(width: 4),
+      Expanded(
+        child: Text(
+          place,
+          style: AppType.callout.copyWith(
+            color: CupertinoColors.label.resolveFrom(context),
+          ),
+        ),
+      ),
+    ],
+  );
 }
 
 class _MedicineStatus extends StatelessWidget {
@@ -1350,12 +1598,16 @@ class _MedicineStatus extends StatelessWidget {
                 : '效期待核对',
             CupertinoColors.secondaryLabel.resolveFrom(context),
           )
-        : ('有效', CupertinoTheme.of(context).primaryColor);
+        : ('有效', AppSemanticColors.cabinetSecondary.resolveFrom(context));
     // A missing date must never read as an affirmative expiry status.
-    return StatusPill(
-      label: label,
-      color: color,
-      background: color.withValues(alpha: 0.10),
+    return Text(
+      label,
+      style: AppType.footnote.copyWith(
+        fontWeight: FontWeight.w600,
+        color: attention == null
+            ? AppSemanticColors.cabinetSecondary.resolveFrom(context)
+            : color,
+      ),
     );
   }
 }
@@ -1376,7 +1628,7 @@ class _EmptyCabinet extends StatelessWidget {
         Text('还没有记录药品', style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 6),
         const Text(
-          '点右下角“录入”，拍药盒并核对后保存；也可以只填药品名称。',
+          '点右上角“录入”，拍药盒核对后保存，或只填药名。',
           textAlign: TextAlign.center,
         ),
       ],
