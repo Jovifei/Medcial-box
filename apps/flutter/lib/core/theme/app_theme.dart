@@ -32,6 +32,15 @@ abstract final class AppColors {
 /// Stage C 逐屏 Cupertino 化完成后，壳切换为 CupertinoApp，本主题仅服务存留 Material 组件。
 ThemeData appTheme({Brightness brightness = Brightness.light}) {
   final c = AppSemanticColors.of(brightness);
+  final grouped = brightness == Brightness.dark
+      ? AppSemanticColors.systemBackgroundDark
+      : AppSemanticColors.secondarySystemBackgroundLight;
+  final surface = brightness == Brightness.dark
+      ? AppSemanticColors.secondarySystemBackgroundDark
+      : AppSemanticColors.systemBackgroundLight;
+  final secondary = brightness == Brightness.dark
+      ? AppSemanticColors.systemGray3
+      : AppSemanticColors.cabinetSecondary.color;
   final scheme =
       ColorScheme.fromSeed(
         seedColor: c.accent,
@@ -39,14 +48,32 @@ ThemeData appTheme({Brightness brightness = Brightness.light}) {
       ).copyWith(
         primary: c.accent,
         onPrimary: c.background,
-        surface: c.background,
+        surface: surface,
+        surfaceContainerLowest: surface,
+        surfaceContainerLow: surface,
+        surfaceContainer: surface,
+        surfaceTint: Colors.transparent,
+        onSurfaceVariant: secondary,
         onSurface: c.label,
         error: c.danger,
       );
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
-    scaffoldBackgroundColor: c.background,
+    scaffoldBackgroundColor: grouped,
+    dividerTheme: DividerThemeData(
+      color: c.separator.withValues(alpha: .16),
+      thickness: .5,
+      space: .5,
+    ),
+    dialogTheme: DialogThemeData(backgroundColor: surface),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: surface,
+      modalBackgroundColor: surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+    ),
     fontFamily: 'sans',
     splashFactory: NoSplash.splashFactory,
     floatingActionButtonTheme: FloatingActionButtonThemeData(
@@ -60,12 +87,14 @@ ThemeData appTheme({Brightness brightness = Brightness.light}) {
       ),
       extendedTextStyle: AppType.headline.copyWith(color: scheme.onPrimary),
     ),
-    textTheme: AppType.materialTextTheme(c.label, c.secondaryLabel),
+    textTheme: AppType.materialTextTheme(c.label, secondary),
     appBarTheme: AppBarTheme(
-      backgroundColor: c.background,
+      backgroundColor: grouped,
+      titleTextStyle: AppType.headline.copyWith(color: c.label),
       foregroundColor: c.label,
+      scrolledUnderElevation: 0,
       elevation: 0,
-      centerTitle: false,
+      centerTitle: true,
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
@@ -85,12 +114,11 @@ ThemeData appTheme({Brightness brightness = Brightness.light}) {
       ),
     ),
     cardTheme: CardThemeData(
-      color: c.secondaryBackground,
+      color: surface,
       elevation: 0,
       margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(
-        borderRadius: const BorderRadius.all(Radius.circular(14)),
-        side: BorderSide(color: c.separator),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(AppSpacing.cardRadius)),
       ),
     ),
   );
@@ -103,7 +131,7 @@ CupertinoThemeData cupertinoTheme({Brightness brightness = Brightness.light}) {
   return CupertinoThemeData(
     brightness: brightness,
     primaryColor: c.accent,
-    scaffoldBackgroundColor: c.background,
+    scaffoldBackgroundColor: isDark ? c.background : c.secondaryBackground,
     barBackgroundColor: isDark
         ? const Color(0xF0161616)
         : const Color(0xF0F9F9F9), // 导航层半透明+模糊=允许的玻璃位置

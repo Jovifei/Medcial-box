@@ -1,206 +1,112 @@
-/* 全局共享样式：卡片、表单、按钮、状态徽标。
-   设计规范：
-   - 视线统一：列表、表单、卡片主要信息强左对齐；空状态、弹窗与底部动作按钮视觉居中
-   - 标准 4 阶字阶：标题 36rpx、正文/输入 30rpx、次要说明 26rpx、辅助标签 22rpx
-   - 8rpx 网格：卡片圆角 24rpx，控件圆角 16rpx，标准间距 16rpx / 24rpx / 32rpx
-*/
-/* Apple 分组列表语义色。每个 var 同时保留字面 fallback，供独立组件使用。
-   品牌绿只用于动作/选中态；危险与待核对必须同时有文字说明。 */
+/* 小药箱 · 页面底色、白色分组、图文导航与表单。小字号保留下限，触控区域独立于图标。 */
 page {
   --med-background: #f2f2f7;
   --med-surface: #ffffff;
   --med-inset: #f2f2f7;
-  --med-label: #1c1c1e;
-  --med-secondary: #636366;
-  --med-line: #dcdce1;
+  --med-search: #e4e4ea;
+  --med-label: #111114;
+  --med-secondary: #5b5b63;
+  --med-line: #d6d6dc;
   --med-accent: #087f5b;
-  --med-accent-tint: #edf6f2;
+  --med-link: #006b4e;
+  --med-accent-tint: #e4f3ed;
   --med-success: #146c43;
   --med-success-tint: #e9f6ee;
-  --med-warning: #8a5700;
+  --med-warning: #895000;
   --med-warning-tint: #fff4de;
   --med-danger: #b42318;
   --med-danger-tint: #fff0ee;
   --med-danger-line: #efc8c3;
+  --med-blue: #007aff;
+  --med-icon: #ffffff;
+  --med-chevron: #aaaab2;
   background: var(--med-background, #f2f2f7);
-  color: var(--med-label, #1c1c1e);
+  color: var(--med-label, #111114);
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
   font-size: 15px;
-  line-height: 1.5;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
 }
-
+@media (prefers-color-scheme: dark) {
+page {
+  --med-background: #000000;
+  --med-surface: #1c1c1e;
+  --med-inset: #2c2c2e;
+  --med-search: #242426;
+  --med-label: #f8f8fa;
+  --med-secondary: #c7c7cc;
+  --med-line: #46464b;
+  --med-accent: #45d3a3;
+  --med-link: #51d7aa;
+  --med-accent-tint: #163a30;
+  --med-success: #78d5a4;
+  --med-success-tint: #15362a;
+  --med-warning: #ffbf63;
+  --med-warning-tint: #402d15;
+  --med-danger: #ff9388;
+  --med-danger-tint: #421e20;
+  --med-danger-line: #703237;
+  --med-blue: #449dff;
+  --med-icon: #071e17;
+  --med-chevron: #919198;
+}
+}
 .page { padding: 16px; box-sizing: border-box; }
-
 .card {
-  margin-bottom: 24rpx;
-  padding: 24rpx;
+  margin-bottom: 14px;
+  padding: 16px;
   border: 0;
-  border-radius: 12px;
-  background: #ffffff;
+  border-radius: 17px;
+  background: var(--med-surface, #fff);
   box-shadow: none;
   box-sizing: border-box;
 }
-
-.section-title {
-  margin: 0 0 16rpx;
-  font-size: 36rpx;
-  font-weight: 650;
-  line-height: 1.4;
-  color: var(--med-label, #1c1c1e);
-  text-align: left;
-}
-
-.field {
-  margin-bottom: 24rpx;
-}
-
-.field-label {
-  margin-bottom: 12rpx;
-  color: var(--med-label, #1c1c1e);
-  font-size: 26rpx;
-  font-weight: 600;
-  line-height: 1.5;
-  text-align: left;
-}
-
-.field-hint {
-  margin-top: 8rpx;
-  color: var(--med-secondary, #636366);
-  font-size: 26rpx;
-  line-height: 1.5;
-  text-align: left;
-}
-
-.input,
-.textarea {
+.page-title { margin: 0 0 16px; font-size: 28px; font-weight: 700; line-height: 1.25; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.section-title { margin: 0 0 10px; font-size: 17px; font-weight: 650; line-height: 1.35; color: var(--med-label, #111114); text-align: left; }
+.field { margin-bottom: 14px; }
+.field-label, .field-hint, .hint { font-size: 13px; line-height: 1.45; text-align: left; }
+.field-label { margin: 0 0 6px 2px; font-weight: 600; color: var(--med-label, #111114); }
+.field-hint, .hint { color: var(--med-secondary, #5b5b63); }
+.field-hint { margin: 6px 0 0 2px; }
+.input, .textarea, .picker-box {
   width: 100%;
   box-sizing: border-box;
   min-height: 48px;
-  padding: 20rpx 24rpx;
-  border: 1rpx solid var(--med-line, #dcdce1);
-  border-radius: 16rpx;
-  background: #ffffff;
-  font-size: 30rpx;
-  line-height: 1.45;
-  color: var(--med-label, #1c1c1e);
-  text-align: left;
-}
-
-.textarea {
-  height: 160rpx;
-}
-
-.picker-box {
-  min-height: 48px;
-  box-sizing: border-box;
-  padding: 20rpx 24rpx;
-  border: 1rpx solid var(--med-line, #dcdce1);
-  border-radius: 16rpx;
-  background: #ffffff;
-  color: var(--med-label, #1c1c1e);
-  font-size: 30rpx;
-  line-height: 1.45;
-  text-align: left;
-}
-
-.btn {
-  min-height: 48px;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-top: 24rpx;
-  padding: 20rpx 28rpx;
-  border-radius: 16rpx;
-  font-size: 30rpx;
-  font-weight: 650;
-  text-align: center;
-  line-height: 1.35;
-}
-
-.btn-primary {
-  background: var(--med-accent, #087f5b);
-  color: #fff;
-  box-shadow: none;
-}
-
-.btn-ghost {
-  border: 1rpx solid var(--med-line, #dcdce1);
-  background: #fff;
-  color: var(--med-accent, #087f5b);
-}
-
-.btn-danger {
-  border: 1rpx solid var(--med-danger-line, #efc8c3);
-  background: var(--med-danger-tint, #fff0ee);
-  color: var(--med-danger, #b42318);
-}
-
-.btn[disabled] {
-  opacity: 0.55;
-}
-
-.badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 6rpx 16rpx;
-  border-radius: 999rpx;
-  font-size: 22rpx;
-  font-weight: 600;
-  line-height: 1.3;
-}
-
-.badge-expired {
-  background: var(--med-danger-tint, #fff0ee);
-  color: var(--med-danger, #b42318);
-}
-
-.badge-due {
-  background: var(--med-warning-tint, #fff4de);
-  color: var(--med-warning, #8a5700);
-}
-
-.badge-soon {
-  background: var(--med-warning-tint, #fff4de);
-  color: var(--med-warning, #8a5700);
-}
-
-.badge-ok {
-  background: var(--med-success-tint, #e9f6ee);
-  color: var(--med-success, #146c43);
-}
-
-.badge-unknown {
+  padding: 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
   background: var(--med-inset, #f2f2f7);
-  color: var(--med-secondary, #636366);
-}
-
-.hint {
-  color: var(--med-secondary, #636366);
-  font-size: 26rpx;
-  line-height: 1.5;
+  color: var(--med-label, #111114);
+  font-size: 16px;
+  line-height: 1.4;
   text-align: left;
+  overflow-wrap: anywhere;
 }
-
-.row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16rpx;
-}
-
-/* 微信窄屏仍保证逻辑像素触控尺寸；局部组件通过同语义类复用。 */
+.input:focus, .textarea:focus { border-color: var(--med-accent, #087f5b); }
+.textarea { height: 96px; }
 .btn, .link-btn, .inline-action { min-width: 48px; min-height: 48px; box-sizing: border-box; }
-.inline-action { display: flex; align-items: center; justify-content: center; padding: 0 8px; color: var(--med-accent, #087f5b); font-size: 13px; flex: none; }
+.btn, .inline-action { display: flex; align-items: center; justify-content: center; line-height: 1.35; }
+.btn { margin-top: 12px; padding: 12px 16px; border-radius: 14px; font-size: 16px; font-weight: 600; text-align: center; overflow-wrap: anywhere; }
 .btn::after { border: 0; }
-.btn, .input, .textarea, .picker-box { overflow-wrap: anywhere; }
+.btn-primary { background: var(--med-accent, #087f5b); color: var(--med-icon, #fff); box-shadow: none; }
+.btn-ghost { background: var(--med-accent-tint, #e4f3ed); color: var(--med-link, #006b4e); }
+.btn-danger { background: var(--med-danger-tint, #fff0ee); color: var(--med-danger, #b42318); }
+.btn[disabled] { opacity: .55; }
+.inline-action { padding: 0 8px; color: var(--med-link, #006b4e); font-size: 14px; flex: none; }
+.btn:active, .inline-action:active, .risk-cell:active { opacity: .62; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.badge { display: inline-flex; align-items: center; padding: 3px 7px; border-radius: 7px; font-size: 12px; font-weight: 600; line-height: 1.35; }
+.badge-expired { background: var(--med-danger-tint, #fff0ee); color: var(--med-danger, #b42318); }
+.badge-due, .badge-soon { background: var(--med-warning-tint, #fff4de); color: var(--med-warning, #895000); }
+.badge-unknown, .badge-ok { background: var(--med-inset, #f2f2f7); color: var(--med-secondary, #5b5b63); }
 
-/* 药箱与关注使用相同的数字层级和可点击区域。 */
-.risk-strip { display: flex; flex-wrap: wrap; margin: 0 0 10px; padding: 4px; border-radius: 14px; background: #fff; }
-.risk-cell { flex: 1 1 25%; min-width: 4.5em; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 10px; color: var(--med-secondary, #636366); font-size: 13px; line-height: 1.35; }
-.risk-figure { font-size: 21px; font-weight: 600; color: var(--med-label, #1c1c1e); font-variant-numeric: tabular-nums; }
-.risk-expired { color: var(--med-danger, #b42318); }
-.risk-expiry_due, .risk-low_stock { color: var(--med-warning, #8a5700); }
-.risk-selected { background: #e5f5ee; color: #075f45; text-decoration: underline; }
-.quantity-preview { padding: 12px; border-radius: 10px; text-align: center; font-weight: 600; font-size: 16px; background: var(--med-inset, #f2f2f7); color: var(--med-label, #1c1c1e); overflow-wrap: anywhere; }
+/* 图标只补充含义，所有状态仍有数字和文字。 */
+.risk-strip { display: flex; flex-wrap: wrap; padding: 4px; border-radius: 17px; background: var(--med-surface, #fff); }
+.risk-cell { flex: 1 1 25%; min-width: 4.4em; min-height: 68px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 13px; color: var(--med-secondary, #5b5b63); font-size: 13px; line-height: 1.35; }
+.risk-total { display: flex; align-items: center; justify-content: center; gap: 5px; }
+.risk-icon { flex: none; width: 16px; height: 16px; }
+.risk-figure { color: var(--med-label, #111114); font-size: 24px; font-weight: 650; line-height: 1.23; }
+.risk-selected { background: var(--med-accent-tint, #e4f3ed); box-shadow: inset 0 0 0 1px var(--med-accent, #087f5b); color: var(--med-link, #006b4e); font-weight: 600; }
+.quantity-preview { padding: 12px; border-radius: 12px; text-align: center; font-weight: 600; font-size: 16px; background: var(--med-inset, #f2f2f7); color: var(--med-label, #111114); overflow-wrap: anywhere; }
+.progress-track { height: 6px; border-radius: 3px; background: var(--med-inset); overflow: hidden; }
+.progress-value { height: 100%; background: var(--med-blue); border-radius: 3px; }

@@ -93,16 +93,16 @@ void main() {
     'the cabinet Add control prevents duplicate pushes and unlocks after return',
     (tester) async {
       final router = await _mount(tester);
-      final floating = find.widgetWithText(FloatingActionButton, '录入');
-      await tester.tap(floating);
-      await tester.tap(floating);
+      final add = find.byKey(const Key('cabinet-add'));
+      await tester.tap(add);
+      await tester.tap(add);
       await tester.pumpAndSettle();
       expect(router.pushes, 1);
       expect(find.text('Synthetic entry route'), findsOneWidget);
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
-      await tester.tap(floating);
-      await tester.tap(floating);
+      await tester.tap(add);
+      await tester.tap(add);
       await tester.pumpAndSettle();
       expect(router.pushes, 2);
       expect(find.text('Synthetic entry route'), findsOneWidget);
@@ -113,11 +113,11 @@ void main() {
     tester,
   ) async {
     final router = await _mount(tester, failNext: true);
-    await tester.tap(find.widgetWithText(FloatingActionButton, '录入'));
+    await tester.tap(find.byKey(const Key('cabinet-add')));
     await tester.pumpAndSettle();
     expect(find.text('暂时无法打开录入页，请重试。'), findsOneWidget);
     expect(router.pushes, 1);
-    await tester.tap(find.widgetWithText(FloatingActionButton, '录入'));
+    await tester.tap(find.byKey(const Key('cabinet-add')));
     await tester.pumpAndSettle();
     expect(router.pushes, 2);
     expect(find.text('Synthetic entry route'), findsOneWidget);

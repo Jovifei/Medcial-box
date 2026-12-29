@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme/app_theme.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_surfaces.dart';
 import '../../core/widgets/apple_screen.dart';
 import '../../data/api_auth_repository.dart';
@@ -235,11 +235,12 @@ class _CarePermissionsPageState extends State<CarePermissionsPage> {
             children: [
               if (_failure != null && _grants == null)
                 AppCard(
-                  color: const Color(0xFFFFF2ED),
+                  color: AppSemanticColors.dangerLabel
+                      .resolveFrom(context)
+                      .withValues(alpha: .08),
                   child: Text(friendlyApiError(_failure!)),
                 ),
               AppCard(
-                color: AppColors.mist,
                 child: const Text(
                   '“仅查看”可看到计划与服药记录；“可查看与管理”可修改计划、确认服药。仅档案创建者或管理员可在此调整权限。',
                 ),

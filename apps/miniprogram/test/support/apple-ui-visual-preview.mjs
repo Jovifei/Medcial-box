@@ -5,7 +5,7 @@
  * Optional local tool: requires Playwright + Chromium; not part of npm test.
  * Usage: node apps/miniprogram/test/support/apple-ui-visual-preview.mjs OUTPUT_DIRECTORY
  */
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, readdir } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -64,12 +64,20 @@ function renderNode(node, data, iteration = false) {
     return valueOf(a['wx:for'], data).map((item, index) => renderNode(node, { ...data, [a['wx:for-item'] || 'item']: item, [a['wx:for-index'] || 'index']: index }, true)).join('');
   }
   if (node.tag === 'block') return renderChildren(node.children, data);
-  if (node.tag === 'business-nav') return '';
+  if (node.tag === 'business-nav') return tabs('', a.embedded === '{{true}}');
+  if (node.tag === 'medicine-date-field') {
+    const value = fill(a.value, data);
+    return '<div class="date-box">' + (value || escape(a.label)) + '<span class="date-arrow">⌄</span></div>' +
+      (value && a.clearable ? '<div class="precision-choice">清除日期</div>' : '') +
+      (a['allow-precision'] ? '<div class="precision-choice">修改日期格式</div>' : '');
+  }
+  if (node.tag === 'switch') return '<input type="checkbox" disabled ' + (valueOf(a.checked, data) ? 'checked' : '') + '>';
   const tag = ({ view: 'div', text: 'span', 'scroll-view': 'div', picker: 'div', input: 'input', image: 'img' })[node.tag] ?? node.tag;
   const attrs = Object.entries(a).filter(([key]) => !key.startsWith('wx:') && !key.startsWith('bind') && !key.startsWith('catch') && key !== 'src').map(([key, value]) => ` ${key}="${fill(value, data)}"`).join('');
   const action = Object.entries(a).find(([key]) => key.startsWith('bindtap') || key.startsWith('catchtap'));
   const extra = (action ? ` data-qa-action="${escape(action[1])}"` : '') + (node.tag === 'scroll-view' ? ' style="overflow-x:auto"' : '');
   if (tag === 'input') return `<input${attrs}${extra}>`;
+  if (tag === 'img' && symbols.has(a.src)) return `<img${attrs} src="${symbols.get(a.src)}" alt="">`;
   if (tag === 'img') return `<div${attrs} aria-label="合成照片占位"></div>`;
   return `<${tag}${attrs}${extra}>${renderChildren(node.children, data)}</${tag}>`;
 }
@@ -95,7 +103,7 @@ const medicines = [
 ];
 const home = make('pages/index/index');
 home.applyMedicines(medicines, '我们的小家');
-home.onToggleLocations({ currentTarget: { dataset: { id: demo.id } } });
+
 const detail = make('pages/medicine-detail/medicine-detail');
 detail.applyData(demo, []);
 detail.setData({loading:false});
@@ -110,21 +118,58 @@ modules['../../services/api'].api = {
 const pending = make('pages/pending/pending');
 await pending.refresh();
 home.setData({ loading: false, attentionMedicineCount: pending.data.medicineCount });
+const collapsed = structuredClone(home.data);
+home.onToggleLocations({ currentTarget: { dataset: { id: demo.id } } });
 const mine = make('pages/mine/mine');
 mine.setData({ familyName: '我们的小家', loading: false, roleLabel: '管理员' });
+const quantity = make('pages/medicine-detail/medicine-detail');
+quantity.applyData(demo, []);
+quantity.displayedIdentity = modules['../../services/api'].captureSessionIdentity();
+quantity.displayedMedicineId = demo.id;
+quantity.setData({medicineId:demo.id,loading:false});
+quantity.onAdjustQuantity({ currentTarget: {dataset:{id:demo.batches[0].id}} });
+quantity.onQuantityPanelInput({ detail:{value:'3'} });
+if (!quantity.data.quantityPanelId || !quantity.data.quantityPreview.includes('3')) {
+  throw new Error('Quantity review did not open for the current synthetic batch');
+}
+const stocktake = make('pages/stocktake/stocktake');
+stocktake.applySession({ id: 'count', status: 'open', startedAt: '2026-12-29 09:00', items:
+  demo.batches.map((row, i) => ({ ...row, batchId: row.id, version: 1, medicineId: demo.id, medicineName: demo.name, result: i ? 'pending' : 'saved' })) });
+stocktake.setData({loading:false});
+const entry = make('pages/medicine-edit/medicine-edit');
+entry.setData({navBarHeight:44,navRightGap:72,statusBarHeight:0});
 const screens = [
-  { name: '药箱', path: 'pages/index/index', state: home.data },
+  { name: '药箱', path: 'pages/index/index', state: collapsed },
   { name: '药品详情', path: 'pages/medicine-detail/medicine-detail', state: detail.data },
   { name: '批次修改', path: 'pages/batch-edit/batch-edit', state: batch.data },
   { name: '关注', path: 'pages/pending/pending', state: pending.data },
   { name: '我的', path: 'pages/mine/mine', state: mine.data },
+  { name: '多位置', path: 'pages/index/index', state: home.data },
+  { name: '调整余量', path: 'pages/medicine-detail/medicine-detail', state: quantity.data },
+  { name: '库存盘点', path: 'pages/stocktake/stocktake', state: stocktake.data },
+  { name: '登录', path: 'pages/login/login', state: { guestExpanded:false, submitting:false, errorMessage:'' } },
+  { name: '添加药品', path: 'pages/medicine-edit/medicine-edit', state: entry.data },
 ];
-const globalCss = await readFile(resolve(root, 'app.wxss'), 'utf8');
+// Only bundled UI symbols are shown. Medicine photos stay synthetic.
+const symbols = new Map();
+for (const name of await readdir(resolve(root, 'assets/ui'))) {
+  if (!/^[a-zA-Z_-]+\.png$/.test(name)) continue;
+  const data = await readFile(resolve(root, 'assets/ui', name));
+  symbols.set('/assets/ui/' + name, 'data:image/png;base64,' + data.toString('base64'));
+}
+const logo = await readFile(resolve(root, 'assets/jf-logo.png'));
+symbols.set('/assets/jf-logo.png', 'data:image/png;base64,' + logo.toString('base64'));
+const nav = parse(await readFile(resolve(root, 'components/business-nav/business-nav.wxml'), 'utf8'));
+const tabs = (activeTab, embedded = false) => renderNode(nav, { activeTab, embedded, busy: false });
+const globalCss = (await Promise.all(['app.wxss', 'components/medicine-date-field/index.wxss', 'components/business-nav/business-nav.wxss']
+  .map(file => readFile(resolve(root, file), 'utf8')))).join('\n');
 const cssForWeb = css => css.replace(/(^|\n)page\s*\{/g, '$1body {').replace(/(-?[\d.]+)rpx\b/g, (_, n) => `calc(${Number(n) / 7.5}vw)`);
 const render = async (screen, scale) => {
+  const section = screen.path.split('/')[1];
+  const bar = ['index','pending','mine'].includes(section) ? tabs(section) : '';
   const wxml = await readFile(resolve(root, `${screen.path}.wxml`), 'utf8');
   const css = await readFile(resolve(root, `${screen.path}.wxss`), 'utf8');
-  return `<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><style>html,body{margin:0;min-height:100%}button,input{font:inherit}input{border:0;outline:0;background:transparent;box-sizing:border-box}div,span{box-sizing:border-box}span{white-space:normal}${cssForWeb((globalCss + '\n' + css).replace(/font-size:\s*([\d.]+)(px|rpx)/g, (_, size, unit) => `font-size: ${Number(size) * scale}${unit}`))}</style></head><body>${renderNode(parse(wxml), structuredClone(screen.state))}</body></html>`;
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><style>html,body{margin:0;min-height:100%}button,input{font:inherit}button{border:0}input[type=checkbox]{appearance:auto;accent-color:#087f5b;width:24px;height:24px}input{border:0;outline:0;background:transparent;box-sizing:border-box}div,span{box-sizing:border-box}span{white-space:normal}${cssForWeb((globalCss + '\n' + css).replace(/font-size:\s*([\d.]+)(px|rpx)/g, (_, size, unit) => `font-size: ${Number(size) * scale}${unit}`))}</style></head><body>${renderNode(parse(wxml), structuredClone(screen.state))}${bar}</body></html>`;
 };
 const previews = [];
 for (const { width, scale, file } of [{ width: 390, scale: 1, file: 'mini-source-390' }, { width: 320, scale: 2, file: 'mini-source-320-text200' }]) {

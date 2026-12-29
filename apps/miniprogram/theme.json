@@ -1,0 +1,30 @@
+{
+  "light": {
+    "background": "#f2f2f7",
+    "navText": "black",
+    "tabText": "#5b5b63",
+    "tabActive": "#087f5b",
+    "surface": "#ffffff",
+    "border": "white",
+    "indexIcon": "assets/ui/index.png",
+    "indexActive": "assets/ui/index-on.png",
+    "pendingIcon": "assets/ui/pending.png",
+    "pendingActive": "assets/ui/pending-on.png",
+    "mineIcon": "assets/ui/mine.png",
+    "mineActive": "assets/ui/mine-on.png"
+  },
+  "dark": {
+    "background": "#000000",
+    "navText": "white",
+    "tabText": "#c7c7cc",
+    "tabActive": "#45d3a3",
+    "surface": "#1c1c1e",
+    "border": "black",
+    "indexIcon": "assets/ui/index-dark.png",
+    "indexActive": "assets/ui/index-dark-on.png",
+    "pendingIcon": "assets/ui/pending-dark.png",
+    "pendingActive": "assets/ui/pending-dark-on.png",
+    "mineIcon": "assets/ui/mine-dark.png",
+    "mineActive": "assets/ui/mine-dark-on.png"
+  }
+}

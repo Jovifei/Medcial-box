@@ -1,10 +1,17 @@
 <view class="page">
   <block wx:if="{{lastUpdated}}">
-    <view class="attention-heading">需关注 {{selectedRisk ? selectedCount + ' / ' : ''}}{{medicineCount}} 种</view>
+    <view class="page-title">需关注 {{selectedRisk ? selectedCount + ' / ' : ''}}{{medicineCount}} 种</view>
   <view class="risk-strip">
     <view wx:for="{{riskCounts}}" wx:key="kind" class="risk-cell {{selectedRisk === item.kind ? 'risk-selected' : ''}}"
       data-kind="{{item.kind}}" bindtap="onRisk" aria-role="button" aria-label="{{item.label}} {{item.count}} 种{{selectedRisk === item.kind ? '，已选中' : ''}}">
-      <text class="risk-figure risk-{{item.kind}}">{{item.count}}</text><text>{{item.label}}</text>
+      <view class="risk-total">
+        <image wx:if="{{item.kind === 'expired'}}" class="risk-icon" src="/assets/ui/expired.png" aria-hidden="true" />
+        <image wx:elif="{{item.kind === 'expiry_due'}}" class="risk-icon" src="/assets/ui/expiry_due.png" aria-hidden="true" />
+        <image wx:elif="{{item.kind === 'low_stock'}}" class="risk-icon" src="/assets/ui/low_stock.png" aria-hidden="true" />
+        <image wx:else class="risk-icon" src="/assets/ui/needs_check.png" aria-hidden="true" />
+        <text class="risk-figure">{{item.count}}</text>
+      </view>
+      <text>{{item.label}}</text>
     </view>
   </view>
     <view class="card stocktake-overview">
@@ -13,7 +20,7 @@
         <view class="stocktake-saved">已保存 {{saved}} / {{total}} 批</view>
         <view wx:if="{{total > 0}}" class="progress-track" aria-hidden="true"><view class="progress-value" style="width: {{progress}}%"></view></view>
       </block>
-      <view class="btn btn-primary" bindtap="onHandle" data-action="stocktake" aria-role="button">{{continuing ? '继续盘点' : '开始盘点'}}</view>
+      <view class="stocktake-action" bindtap="onHandle" data-action="stocktake" aria-role="button"><view class="stocktake-check" aria-hidden="true"></view>{{continuing ? '继续盘点' : '开始盘点'}}</view>
     </view>
   </block>
   <view class="card" wx:if="{{loading}}"><view class="hint">正在更新待处理事项…</view></view>
@@ -26,7 +33,14 @@
     <view class="hint">库存或日期需要核对时会在这里显示。</view>
   </view>
   <view class="attention-list" wx:if="{{attentionItems.length > 0}}">
+    <view class="section-title">提醒明细</view>
     <view wx:for="{{attentionItems}}" wx:key="id" class="attention-row" data-id="{{item.medicineId}}" data-batch-id="{{item.batchId}}" data-action="{{item.action}}" bindtap="onHandle" aria-role="button">
+      <view class="pending-symbol">
+        <image wx:if="{{item.type === 'expired'}}" class="risk-icon" src="/assets/ui/expired.png" aria-hidden="true" />
+        <image wx:elif="{{item.type === 'expiry_due'}}" class="risk-icon" src="/assets/ui/expiry_due.png" aria-hidden="true" />
+        <image wx:elif="{{item.type === 'low_stock'}}" class="risk-icon" src="/assets/ui/low_stock.png" aria-hidden="true" />
+        <image wx:else class="risk-icon" src="/assets/ui/needs_check.png" aria-hidden="true" />
+      </view>
       <view class="attention-main">
         <view class="pending-name">{{item.medicineName}}</view>
         <view class="pending-label">{{item.message}}</view>

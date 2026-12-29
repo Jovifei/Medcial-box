@@ -2,7 +2,6 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/theme/app_theme.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_typography.dart';
 import '../../core/widgets/app_surfaces.dart';
@@ -551,13 +550,13 @@ class _MedicineDetailApiPageState extends State<MedicineDetailApiPage> {
               builder: (context, constraints) {
                 final photo = SoftButton(
                   label: '补拍',
-                  icon: Icons.add_a_photo_outlined,
+                  icon: CupertinoIcons.camera,
                   onPressed: () =>
                       context.push('/medicine/${medicine.id}/leaflet-photos'),
                 );
                 final edit = SoftButton(
                   label: '编辑资料',
-                  icon: Icons.edit_outlined,
+                  icon: CupertinoIcons.pencil,
                   onPressed: submitting ? null : _editDetails,
                 );
                 if (constraints.maxWidth < 340 ||
@@ -606,26 +605,34 @@ class _MedicineDetailApiPageState extends State<MedicineDetailApiPage> {
           );
         }
         final medicine = snapshot.data!;
+        final secondary = AppSemanticColors.cabinetSecondary.resolveFrom(
+          context,
+        );
+        final action = AppSemanticColors.cabinetLink.resolveFrom(context);
         return Stack(
           children: [
             AppPage(
-              padding: const EdgeInsets.fromLTRB(16, 10, 18, 30),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 30),
               child: ListView(
                 children: [
-                  AppCard(
-                    color: const Color(0xFFF0FDF4),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 2, 4, 0),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          medicine.name,
-                          style: Theme.of(context).textTheme.headlineSmall
-                              ?.copyWith(fontWeight: FontWeight.bold),
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            medicine.name,
+                            style: AppType.largeTitle.copyWith(
+                              color: CupertinoColors.label.resolveFrom(context),
+                            ),
+                          ),
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 4),
                         Text(
                           medicine.specificationDisplay,
-                          style: const TextStyle(color: AppColors.muted),
+                          style: AppType.callout.copyWith(color: secondary),
                         ),
                         if (medicine.brand?.isNotEmpty == true ||
                             medicine.manufacturer?.isNotEmpty == true) ...[
@@ -637,19 +644,21 @@ class _MedicineDetailApiPageState extends State<MedicineDetailApiPage> {
                               if (medicine.manufacturer?.isNotEmpty == true)
                                 '厂家：${medicine.manufacturer}',
                             ].join(' · '),
-                            style: const TextStyle(
-                              color: AppColors.muted,
-                              fontSize: 13,
-                            ),
+                            style: AppType.subhead.copyWith(color: secondary),
                           ),
                         ],
-                        const SizedBox(height: 10),
                         InkWell(
                           onTap: submitting ? null : () => _editTags(medicine),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
                             child: Row(
                               children: [
+                                Icon(
+                                  CupertinoIcons.tag_fill,
+                                  size: 16,
+                                  color: AppSemanticColors.systemIndigo,
+                                ),
+                                const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
                                     medicine.purposeTags.isEmpty
@@ -661,13 +670,16 @@ class _MedicineDetailApiPageState extends State<MedicineDetailApiPage> {
                                                     v,
                                               )
                                               .join(' · '),
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(color: AppColors.leafDeep),
+                                    style: AppType.callout.copyWith(
+                                      color: action,
+                                    ),
                                   ),
                                 ),
-                                const Icon(Icons.edit_outlined, size: 18),
+                                Icon(
+                                  CupertinoIcons.pencil,
+                                  size: 19,
+                                  color: action,
+                                ),
                               ],
                             ),
                           ),
@@ -687,16 +699,31 @@ class _MedicineDetailApiPageState extends State<MedicineDetailApiPage> {
                             Expanded(
                               child: Text(
                                 '库存批次',
-                                style: Theme.of(context).textTheme.titleSmall,
+                                style: AppType.title3.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
-                            IconButton(
-                              tooltip: '添加批次',
-                              onPressed: submitting
-                                  ? null
-                                  : () => _addBatch(medicine),
-                              icon: const Icon(
-                                Icons.add_circle_outline_rounded,
+                            Flexible(
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton.icon(
+                                  onPressed: submitting
+                                      ? null
+                                      : () => _addBatch(medicine),
+                                  style: TextButton.styleFrom(
+                                    minimumSize: const Size(48, 48),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 2,
+                                    ),
+                                    foregroundColor: action,
+                                  ),
+                                  icon: const Icon(
+                                    CupertinoIcons.plus_circle_fill,
+                                    size: 18,
+                                  ),
+                                  label: const Text('新增一个批次'),
+                                ),
                               ),
                             ),
                           ],
@@ -705,9 +732,8 @@ class _MedicineDetailApiPageState extends State<MedicineDetailApiPage> {
                           Text(
                             '位置　·　余量　·　包装有效期',
                             style: AppType.subhead.copyWith(
-                              color: CupertinoColors.secondaryLabel.resolveFrom(
-                                context,
-                              ),
+                              color: AppSemanticColors.cabinetSecondary
+                                  .resolveFrom(context),
                             ),
                           ),
                         if (medicine.batches.isEmpty)
@@ -741,14 +767,6 @@ class _MedicineDetailApiPageState extends State<MedicineDetailApiPage> {
                                   _trashBatch(medicine, medicine.batches[i]),
                             ),
                           ],
-                        const SizedBox(height: 4),
-                        SoftButton(
-                          label: '新增一个批次',
-                          icon: Icons.add,
-                          onPressed: submitting
-                              ? null
-                              : () => _addBatch(medicine),
-                        ),
                       ],
                     ),
                   ),
@@ -875,15 +893,27 @@ class _InventorySummary extends StatelessWidget {
               width: double.infinity,
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: alertColor.withValues(alpha: 0.10),
+                color: alertColor.withValues(alpha: 0.075),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    medicineAttentionLabel(attention),
-                    style: AppType.headline.copyWith(color: alertColor),
+                  Row(
+                    children: [
+                      Icon(
+                        CupertinoIcons.exclamationmark_circle_fill,
+                        color: alertColor,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          medicineAttentionLabel(attention),
+                          style: AppType.headline.copyWith(color: alertColor),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -903,15 +933,24 @@ class _InventorySummary extends StatelessWidget {
               final items = [
                 _InventoryValue(
                   label: '目前余量',
+                  icon: CupertinoIcons.cube_box_fill,
+                  tint: AppSemanticColors.systemIndigo,
                   value: medicineInventoryQuantity(medicine),
                 ),
                 _InventoryValue(
                   label: '存放位置',
+                  icon: CupertinoIcons.location_solid,
+                  tint: AppSemanticColors.systemBlue,
                   value: placeCount == 0
                       ? '未填写'
                       : '$placeCount 处${locations.containsKey('') ? ' + 未填' : ''}',
                 ),
-                _InventoryValue(label: '在库批次', value: '${batches.length} 批'),
+                _InventoryValue(
+                  icon: CupertinoIcons.square_stack_fill,
+                  tint: AppSemanticColors.systemOrange,
+                  label: '在库批次',
+                  value: '${batches.length} 批',
+                ),
               ];
               if (stacked) {
                 return Wrap(spacing: 20, runSpacing: 12, children: items);
@@ -922,6 +961,8 @@ class _InventorySummary extends StatelessWidget {
               );
             },
           ),
+          const SizedBox(height: 14),
+          const Divider(height: 1, thickness: 0.5),
           const SizedBox(height: 12),
           Wrap(
             spacing: 10,
@@ -929,7 +970,9 @@ class _InventorySummary extends StatelessWidget {
               Text(
                 '最近管理期限',
                 style: AppType.subhead.copyWith(
-                  color: CupertinoColors.secondaryLabel.resolveFrom(context),
+                  color: AppSemanticColors.cabinetSecondary.resolveFrom(
+                    context,
+                  ),
                 ),
               ),
               Text(
@@ -945,7 +988,14 @@ class _InventorySummary extends StatelessWidget {
 }
 
 class _InventoryValue extends StatelessWidget {
-  const _InventoryValue({required this.label, required this.value});
+  const _InventoryValue({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.tint,
+  });
+  final IconData icon;
+  final Color tint;
   final String label;
   final String value;
 
@@ -953,11 +1003,18 @@ class _InventoryValue extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(
-        label,
-        style: AppType.subhead.copyWith(
-          color: CupertinoColors.secondaryLabel.resolveFrom(context),
-        ),
+      Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 4,
+        children: [
+          Icon(icon, color: tint, size: 15),
+          Text(
+            label,
+            style: AppType.footnote.copyWith(
+              color: AppSemanticColors.cabinetSecondary.resolveFrom(context),
+            ),
+          ),
+        ],
       ),
       const SizedBox(height: 4),
       Text(
@@ -988,7 +1045,7 @@ class _BatchCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final location = batch.storageLocation?.trim() ?? '';
-    final secondary = CupertinoColors.secondaryLabel.resolveFrom(context);
+    final secondary = AppSemanticColors.cabinetSecondary.resolveFrom(context);
     final terms = [
       if (batch.lotNumber?.isNotEmpty == true) '批号 ${batch.lotNumber}',
       _openedLabel(batch.openedState),
@@ -1071,10 +1128,17 @@ class _BatchCard extends StatelessWidget {
             Expanded(
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: TextButton(
+                child: TextButton.icon(
                   onPressed: enabled ? onQuantity : null,
-                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                  child: const Text('修改库存批次'),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    padding: EdgeInsets.zero,
+                    foregroundColor: AppSemanticColors.cabinetLink.resolveFrom(
+                      context,
+                    ),
+                  ),
+                  icon: const Icon(CupertinoIcons.pencil_circle, size: 18),
+                  label: const Text('修改库存批次'),
                 ),
               ),
             ),
@@ -1292,9 +1356,25 @@ class _BatchDraftFormState extends State<_BatchDraftForm> {
               padding: const EdgeInsets.only(bottom: 12),
               child: Semantics(
                 liveRegion: true,
-                child: Text(
-                  '原值 ${original.quantityDisplay} → 新值 $next',
-                  style: Theme.of(context).textTheme.titleSmall,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 6,
+                    horizontal: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: CupertinoColors.tertiarySystemFill.resolveFrom(
+                      context,
+                    ),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    '原值 ${original.quantityDisplay} → 新值 $next',
+                    textAlign: TextAlign.center,
+                    style: AppType.headline.copyWith(
+                      color: CupertinoColors.label.resolveFrom(context),
+                    ),
+                  ),
                 ),
               ),
             );
@@ -1671,7 +1751,12 @@ class _InfoLine extends StatelessWidget {
       children: [
         SizedBox(
           width: 96,
-          child: Text(label, style: const TextStyle(color: AppColors.muted)),
+          child: Text(
+            label,
+            style: AppType.subhead.copyWith(
+              color: AppSemanticColors.cabinetSecondary.resolveFrom(context),
+            ),
+          ),
         ),
         Expanded(child: Text(value?.isNotEmpty == true ? value! : '待补充')),
       ],

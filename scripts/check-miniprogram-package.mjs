@@ -62,6 +62,7 @@ export async function checkMiniProgramPackage(root, { mode = "release" } = {}) {
   const ignores = project.packOptions?.ignore ?? [];
   const ignored = (relative) => ignores.some(({ type, value }) =>
     type === "folder" ? relative === value || relative.startsWith(`${value}/`) : type === "file" && relative === value);
+  const packed = new Set();
   let bytes = 0;
   let files = 0;
   async function walk(directory, prefix = "") {
@@ -76,6 +77,7 @@ export async function checkMiniProgramPackage(root, { mode = "release" } = {}) {
         errors.push(`QA build mark cannot be released: ${relative}`);
       }
       const size = (await stat(join(directory, entry.name))).size;
+      packed.add(relative);
       bytes += size;
       files++;
       if (/\.(png|jpe?g|gif|webp|svg|mp3|wav|m4a|aac|ogg)$/i.test(relative) && size > 200 * 1024) {
@@ -87,6 +89,27 @@ export async function checkMiniProgramPackage(root, { mode = "release" } = {}) {
     }
   }
   await walk(root);
+  // Validate the files that survive ignore rules, not a developer's source tree.
+  if (app.darkmode) {
+    if (app.themeLocation !== "theme.json" || !packed.has("theme.json")) {
+      errors.push("darkmode requires bundled theme.json");
+    } else {
+      const themes = await json("theme.json");
+      for (const mode of ["light", "dark"]) {
+        const resolveToken = value => typeof value === "string" && value.startsWith("@")
+          ? themes[mode]?.[value.slice(1)] : value;
+        for (const token of [...Object.values(app.window ?? {}), ...Object.values(app.tabBar ?? {})]) {
+          if (typeof token === "string" && token.startsWith("@") && !resolveToken(token)) errors.push(`unresolved ${mode} theme value: ${token}`);
+        }
+        for (const tab of app.tabBar?.list ?? []) {
+          for (const token of [tab.iconPath, tab.selectedIconPath]) {
+            const icon = resolveToken(token);
+            if (!packed.has(icon)) errors.push(`missing ${mode} tab icon: ${token}`);
+          }
+        }
+      }
+    }
+  }
   if (bytes > 1.5 * 1024 * 1024) errors.push(`main package exceeds 1.5 MiB source budget: ${bytes} bytes`);
   return { ok: errors.length === 0, mode, bytes, files, errors };
 }

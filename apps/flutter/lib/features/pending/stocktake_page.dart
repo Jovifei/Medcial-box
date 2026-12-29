@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/theme/app_theme.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_surfaces.dart';
 import '../../core/widgets/apple_screen.dart';
 import '../../data/api_client.dart';
@@ -250,8 +250,8 @@ class _StocktakePageState extends State<StocktakePage> {
             )
           : ListView(
               children: [
+                if (lines.isNotEmpty) _progress(),
                 const AppCard(
-                  color: Color(0xFFE9F1EB),
                   child: Text(
                     '已用完会把余量记为 0。已处理会保留原数量，不再计入库存。\n暂不核对会保留原余量，未知仍为未知。',
                   ),
@@ -260,11 +260,43 @@ class _StocktakePageState extends State<StocktakePage> {
                 if (lines.isEmpty)
                   const AppCard(child: Text('当前没有可盘点的库存批次。'))
                 else
-                  ...lines.values.map(_lineCard),
+                  for (final line in lines.values) ...[
+                    _lineCard(line),
+                    const SizedBox(height: 10),
+                  ],
               ],
             ),
     ),
   );
+
+  Widget _progress() {
+    final saved = lines.values.where((line) => line.saved).length;
+    final progress = saved / lines.length;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '已保存 $saved / ${lines.length} 批',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 10),
+            LinearProgressIndicator(
+              key: const Key('stocktake-saved-progress'),
+              value: progress,
+              semanticsLabel: '已保存的盘点批次',
+              color: AppSemanticColors.systemBlue,
+              minHeight: 7,
+              borderRadius: BorderRadius.circular(6),
+              backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _lineCard(_StocktakeLineState line) {
     return AppCard(
@@ -280,7 +312,7 @@ class _StocktakePageState extends State<StocktakePage> {
                 ),
               ),
               if (line.saved)
-                const Text('已保存', style: TextStyle(color: AppColors.leaf)),
+                Text('已保存', style: Theme.of(context).textTheme.labelLarge),
             ],
           ),
           Text(
@@ -313,7 +345,9 @@ class _StocktakePageState extends State<StocktakePage> {
                   : line.outcome == 'handled'
                   ? '保留原数量，不再计入库存。'
                   : '保存后该批次余量记为 0。',
-              style: const TextStyle(color: AppColors.muted),
+              style: TextStyle(
+                color: AppSemanticColors.cabinetSecondary.resolveFrom(context),
+              ),
             ),
             if (line.outcome == 'adjusted') ...[
               const SizedBox(height: 8),
@@ -333,9 +367,13 @@ class _StocktakePageState extends State<StocktakePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       '家人已修改该批次：已载入最新版本，请重新核对后再保存。',
-                      style: TextStyle(color: AppColors.terracotta),
+                      style: TextStyle(
+                        color: AppSemanticColors.dangerLabel.resolveFrom(
+                          context,
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 6),
                     // R09：显式接受已载入的最新版本并解除该行阻塞，保留用户已填数量。

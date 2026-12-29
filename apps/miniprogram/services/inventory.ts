@@ -8,6 +8,13 @@ export type Risk = keyof typeof riskLabels;
 type Item = PendingNotificationSummary;
 type Batch = MedicationBatchSummary;
 
+// Count only server-confirmed saves. Conflicts and missing rows still belong to the snapshot.
+export function stocktakeProgress(rows: ReadonlyArray<{ result: string }> = []) {
+  const total = rows.length;
+  const saved = rows.filter(item => item.result === "saved").length;
+  return { total, saved, progress: total ? Math.floor(saved * 100 / total) : 0 };
+}
+
 export function riskCounts(rows: Array<{ id: string; risks: Risk[] }>) {
   return (Object.keys(riskLabels) as Risk[]).map(kind => ({
     kind, label: riskLabels[kind], count: rows.filter(row => row.risks.includes(kind)).length,

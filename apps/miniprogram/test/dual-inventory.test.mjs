@@ -244,3 +244,17 @@ test("attention filter counts distinct medicines, survives refresh and uses a nu
   assert.equal(page.data.selectedRisk, "");
   assert.equal(page.data.medicineCount, 2);
 });
+
+test("stocktake progress counts only saved rows and clears on a scope change", () => {
+  const page = mount("stocktake");
+  const items = ["saved","conflict","not_found","pending"].map((result, index) => ({
+    ...batch("b"+index, "卧室", 1, "ok"), medicineId:"m", medicineName:"合成药品", batchId:"b"+index, result,
+  }));
+  page.applySession({id:"s",status:"open",items});
+  const read = () => [page.data.saved,page.data.total,page.data.progress];
+  assert.deepEqual(read(), [1,4,25]);
+  page.applySession({id:"s",status:"open",items:items.slice(0,3)});
+  assert.deepEqual(read(), [1,3,33]);
+  page.applySession(null);
+  assert.deepEqual(read(), [0,0,0]);
+});

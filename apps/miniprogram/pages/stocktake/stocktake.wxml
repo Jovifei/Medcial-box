@@ -1,5 +1,5 @@
 <view class="page">
-  <view class="home-header"><view class="title">库存盘点</view><view class="subtitle">拿出家里的药，逐批次核对实际余量，让药箱记录与实物一致。</view></view>
+  <view class="home-header"><view class="title">库存盘点</view><view class="subtitle">逐批核对实物，确认后再保存。</view></view>
   <view class="card guide-card">
     <view class="section-title">怎样盘点？</view>
     <view class="guide-step">① 看药品与包装　② 数实际余量　③ 选择结果并保存</view>
@@ -13,11 +13,15 @@
     <view class="btn btn-primary" bindtap="onStart">{{submitting ? "正在开始…" : "开始盘点"}}</view>
   </view>
   <view wx:if="{{stocktake}}">
-    <view class="card session-card"><view class="section-title">本次盘点</view><view class="hint">开始时间：{{stocktake.startedAt}}</view></view>
+    <view class="card session-card">
+      <view class="section-title">已保存 {{saved}} / {{total}} 批</view>
+      <view class="progress-track" wx:if="{{total > 0}}" aria-hidden="true"><view class="progress-value" style="width: {{progress}}%"></view></view>
+      <view class="hint">开始时间：{{stocktake.startedAt}}</view>
+    </view>
     <view class="card stocktake-item" wx:for="{{items}}" wx:key="batchId" wx:for-item="item" wx:for-index="index">
       <view class="medicine-name">{{item.medicineName}}</view>
       <view class="hint">{{item.storageLocation}} · {{item.quantity === null ? '数量未知' : item.quantity + item.unitLabel}}</view>
-      <view class="result-warning" wx:if="{{item.resultLabel}}">{{item.resultLabel}}</view>
+      <view class="{{item.result === 'saved' ? 'result-saved' : 'result-warning'}}" wx:if="{{item.resultLabel}}">{{item.resultLabel}}</view>
       <block wx:if="{{item.result !== 'saved' && item.result !== 'not_found'}}">
         <view class="field">
           <view class="field-label">核对结果</view>

@@ -98,6 +98,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('已保存'), findsOneWidget);
+      final progress = find.byKey(const Key('stocktake-saved-progress'));
+      expect(tester.widget<LinearProgressIndicator>(progress).value, 0.5);
+      expect(find.text('已保存 1 / 2 批'), findsOneWidget);
       expect(find.textContaining('收纳盒'), findsOneWidget);
       expect(find.textContaining('客厅'), findsOneWidget);
       expect(find.textContaining('新增位置'), findsNothing);
@@ -111,6 +114,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(submitted, ['客厅']);
       expect(find.text('已保存'), findsNWidgets(2));
+      expect(tester.widget<LinearProgressIndicator>(progress).value, 1);
+      expect(find.text('已保存 2 / 2 批'), findsOneWidget);
       expect(find.byType(DropdownButtonFormField<String>), findsNothing);
       expect(find.text('完成本次盘点'), findsOneWidget);
     },

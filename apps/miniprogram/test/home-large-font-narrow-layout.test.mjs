@@ -59,3 +59,8 @@ test("home search placeholder fits narrow screens with large text", () => {
   const attention = read("test/cabinet-attention-view.test.mjs");
   assert.match(attention, new RegExp(placeholder.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
 });
+
+test("entry section headers keep a 48px target at narrow widths", () => {
+  const css = read("pages/medicine-edit/medicine-edit.wxss");
+  assert.match(css, /\.section-toggle-row\s*\{[^}]*min-height:\s*48px/);
+});

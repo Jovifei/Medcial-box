@@ -247,6 +247,8 @@ void main() {
     final fixture = _CabinetFixture();
     addTearDown(fixture.api.close);
     await _mount(tester, fixture.page);
+    final family = tester.getSemantics(find.byKey(const Key('cabinet-family')));
+    expect(family.label, '小家的药箱');
     final low = find.byKey(const ValueKey('risk-lowStock'));
     expect(find.descendant(of: low, matching: find.text('1')), findsOneWidget);
     await tester.tap(low);

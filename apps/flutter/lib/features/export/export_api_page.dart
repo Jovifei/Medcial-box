@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../../core/theme/app_theme.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_surfaces.dart';
 import '../../core/widgets/apple_screen.dart';
 import '../../data/api_client.dart';
@@ -377,7 +377,9 @@ class _ExportApiPageState extends State<ExportApiPage> {
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('包含资料匹配的说明书摘要'),
-                subtitle: const Text('默认关闭；默认仅导出“本人已核对”，未核验仅提示；开启后额外导出“资料匹配”摘要'),
+                subtitle: const Text(
+                  '默认关闭；默认仅导出“本人已核对”，未核验仅提示；开启后额外导出“资料匹配”摘要',
+                ),
                 value: includeMatched,
                 onChanged: busy
                     ? null
@@ -410,7 +412,6 @@ class _ExportApiPageState extends State<ExportApiPage> {
         const SizedBox(height: 12),
         if (kind == ExportKind.pdf)
           const AppCard(
-            color: Color(0xFFEAF5EE),
             child: Text('PDF 使用内嵌简体中文字体。分享会生成可阅读的 A4 库存清单；个人剂量仍按上方选项控制。'),
           ),
         AppCard(
@@ -487,10 +488,7 @@ class _ExportApiPageState extends State<ExportApiPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'JSON 备份与恢复',
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
+              Text('JSON 备份与恢复', style: Theme.of(context).textTheme.titleSmall),
               const SizedBox(height: 6),
               const Text(
                 '药品与识别资料备份包含药品、库存和逐图识别结果。仅库存备份不含逐图识别结果及来源，但仍包含药品资料和说明书摘要。两种备份都不含照片原件、登录令牌或单独保存的个人剂量备注；文字可能含个人信息，恢复后原图不可查看。',
@@ -519,9 +517,11 @@ class _ExportApiPageState extends State<ExportApiPage> {
           ),
         ),
         const SizedBox(height: 8),
-        const Text(
+        Text(
           '数据库和说明书图片由服务器备份流程单独保护。导出的家庭清单不表示药品适合服用。',
-          style: TextStyle(color: AppColors.muted),
+          style: TextStyle(
+            color: AppSemanticColors.cabinetSecondary.resolveFrom(context),
+          ),
         ),
       ],
     ),

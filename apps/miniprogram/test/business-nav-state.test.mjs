@@ -120,8 +120,32 @@ test("native and business tabs share legible colors and retain footer structure"
   };
   const normal = resolveColor(/\.business-nav-text\s*\{[^}]*color:\s*([^;]+)/i);
   const active = resolveColor(/\.business-nav-tab\.active \.business-nav-text\s*\{[^}]*color:\s*([^;]+)/i);
-  assert.equal(normal, app.tabBar.color);
-  assert.equal(active, app.tabBar.selectedColor);
+  const themes = JSON.parse(read(app.themeLocation));
+  const resolve = (mode, token) => themes[mode][token.slice(1)];
+  assert.equal(app.darkmode, true);
+  assert.equal(normal, resolve("light", app.tabBar.color));
+  assert.equal(active, resolve("light", app.tabBar.selectedColor));
+  const nav = read("components/business-nav/business-nav.wxml");
+  for (const mode of ["light", "dark"]) {
+    const surface = resolve(mode, app.tabBar.backgroundColor);
+    for (const token of [app.tabBar.color, app.tabBar.selectedColor]) {
+      const color = resolve(mode, token);
+      assert.ok(contrast(color, surface) >= 4.5);
+      assert.ok(css.includes(color));
+    }
+    for (const tab of app.tabBar.list) {
+      assert.notEqual(tab.iconPath, tab.selectedIconPath);
+      for (const token of [tab.iconPath, tab.selectedIconPath]) {
+        const source = resolve(mode, token);
+        assert.match(source, /^assets\/ui\/[a-z-]+\.png$/);
+        assert.ok(nav.includes('src="/' + source + '"'));
+        const file = fs.readFileSync(new URL("../" + source, import.meta.url));
+        assert.equal(file.readUInt32BE(16), 81);
+        assert.equal(file.readUInt32BE(20), 81);
+        assert.ok(file.length < 40960);
+      }
+    }
+  }
   assert.ok(contrast(normal, "#ffffff") >= 4.5);
   assert.ok(contrast(active, "#ffffff") >= 4.5);
   assert.doesNotMatch(css, /!important/);

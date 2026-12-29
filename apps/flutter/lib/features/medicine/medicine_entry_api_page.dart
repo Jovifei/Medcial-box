@@ -10,7 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:path_provider/path_provider.dart';
 
-import '../../core/theme/app_theme.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_surfaces.dart';
 import '../../core/widgets/apple_screen.dart';
 import '../../core/widgets/expiry_date_wheel_picker.dart';
@@ -1215,7 +1215,7 @@ class _MedicineEntryApiPageState extends State<MedicineEntryApiPage> {
             icon: Icons.photo_library_outlined,
             title: '从相册选择',
             subtitle: '选择一张清晰的药盒照片',
-            tint: const Color(0xFFF6EAD4),
+            tint: AppSemanticColors.systemOrange.withValues(alpha: .14),
             onTap: () => Navigator.pop(sheetContext, _ImageAction.gallery),
           ),
         ],
@@ -3334,13 +3334,17 @@ class _MedicineEntryApiPageState extends State<MedicineEntryApiPage> {
         padding: const EdgeInsets.symmetric(vertical: 4),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: AppColors.mist,
-          borderRadius: BorderRadius.circular(999),
+          color: switch (step) {
+            '01' => AppSemanticColors.systemBlue,
+            '02' => AppSemanticColors.systemIndigo,
+            _ => AppSemanticColors.systemPurple,
+          },
+          borderRadius: BorderRadius.circular(10),
         ),
         child: Text(
           step,
           style: Theme.of(context).textTheme.labelMedium?.copyWith(
-            color: AppColors.leafDeep,
+            color: Colors.white,
             fontWeight: FontWeight.w800,
             letterSpacing: .4,
           ),
@@ -3358,10 +3362,12 @@ class _MedicineEntryApiPageState extends State<MedicineEntryApiPage> {
     required bool expanded,
     required VoidCallback onTap,
   }) => Material(
-    color: const Color(0xFFF7FAF8),
+    color: Theme.of(context).colorScheme.surface,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(14),
-      side: const BorderSide(color: AppColors.line),
+      side: BorderSide(
+        color: Theme.of(context).dividerTheme.color ?? Colors.transparent,
+      ),
     ),
     child: InkWell(
       borderRadius: BorderRadius.circular(14),
@@ -3371,15 +3377,12 @@ class _MedicineEntryApiPageState extends State<MedicineEntryApiPage> {
         child: Row(
           children: [
             Expanded(
-              child: Text(
-                title,
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
+              child: Text(title, style: Theme.of(context).textTheme.titleSmall),
             ),
             const SizedBox(width: 8),
             Icon(
               expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-              color: AppColors.leaf,
+              color: AppSemanticColors.cabinetLink.resolveFrom(context),
             ),
           ],
         ),
@@ -3581,12 +3584,8 @@ class _MedicineEntryApiPageState extends State<MedicineEntryApiPage> {
                   if (restoringDraft)
                     const LinearProgressIndicator(semanticsLabel: '正在恢复本地草稿'),
                   if (restoredDraft)
-                    const AppCard(
-                      color: Color(0xFFE8F1EA),
-                      child: Text('已恢复这份未完成录入，核对后保存再添加下一种。'),
-                    ),
+                    const AppCard(child: Text('已恢复这份未完成录入，核对后保存再添加下一种。')),
                   AppCard(
-                    color: const Color(0xFFE8F1EA),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

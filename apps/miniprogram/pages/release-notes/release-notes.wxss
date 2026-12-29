@@ -6,7 +6,7 @@
 }
 
 .card {
-  background: #ffffff;
+  background: var(--med-surface, #fff);
   border-radius: 32rpx;
   border: 1rpx solid var(--med-line, #dcdce1);
   padding: 32rpx;

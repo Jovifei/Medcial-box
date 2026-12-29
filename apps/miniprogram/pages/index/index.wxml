@@ -1,40 +1,45 @@
 <view class="page home-page">
-  <view class="home-header">
+  <view class="cabinet-tools">
     <view class="home-heading">
-      <view class="title">药箱</view>
-      <view class="home-subtitle">{{cabinetCount > 0 ? cabinetCount + " 种药品" : "家人的药品，安心整理"}}</view>
-    </view>
-    <view class="family-capsule" bindtap="onTapFamily" aria-role="button" aria-label="切换或管理家庭">
-      <view class="family-icon" aria-hidden="true"><view class="family-roof" /><view class="family-house" /></view>
-      <view class="family-copy">
-        <text class="family-label">当前家庭</text>
-        <text class="family-name">{{familyName || "家庭药箱"}}</text>
+      <view class="page-title">药箱</view>
+      <view class="family-capsule" bindtap="onTapFamily" aria-role="button" aria-label="切换或管理家庭，当前{{familyName || '家庭药箱'}}">
+        <text class="family-name">{{familyName || "家庭药箱"}}</text><view class="family-chevron" aria-hidden="true"></view>
       </view>
-      <view class="family-chevron" aria-hidden="true"></view>
+    </view>
+    <view class="cabinet-add" bindtap="onTapAdd" aria-role="button" aria-label="录入药品">
+      <view class="add-circle" aria-hidden="true"></view><text>录入</text>
     </view>
   </view>
-
-  <view class="search-box">
-    <view class="search-icon" aria-hidden="true"><view class="search-lens"></view></view>
-    <input class="search-input" placeholder="搜索药名或位置" aria-label="搜索药名、成分或位置" value="{{keyword}}"
-      bindinput="onSearchInput" confirm-type="search" />
-    <view class="clear-search" wx:if="{{keyword !== ''}}" bindtap="onClearSearch" aria-role="button" aria-label="清除搜索关键词">清除</view>
+  <view class="search-row">
+    <view class="search-box">
+      <view class="search-icon" aria-hidden="true"><view class="search-lens"></view></view>
+      <input class="search-input" placeholder="药名或位置" placeholder-class="search-placeholder" aria-label="搜索药名、成分或位置" value="{{keyword}}" bindinput="onSearchInput" confirm-type="search" />
+      <view class="clear-search" wx:if="{{keyword !== ''}}" bindtap="onClearSearch" aria-role="button" aria-label="清除搜索关键词">清除</view>
+    </view>
+    <view class="filters-toggle {{filtersVisible || isFiltered ? 'filters-on' : ''}}" bindtap="onToggleFilters" aria-role="button" aria-label="{{filtersVisible ? '收起筛选' : '筛选与排序'}}" aria-expanded="{{filtersVisible}}">
+      <image class="filter-icon" src="/assets/ui/filter.png" aria-hidden="true" />
+    </view>
   </view>
 
   <view class="risk-strip" wx:if="{{cabinetCount > 0 && filterKind !== 'archived'}}">
     <view wx:for="{{riskCounts}}" wx:key="kind" class="risk-cell {{filterKind === item.kind ? 'risk-selected' : ''}}"
       data-kind="{{item.kind}}" bindtap="onSelectFilter" aria-role="button" aria-label="{{item.label}} {{item.count}} 种{{filterKind === item.kind ? '，已选中' : ''}}">
-      <text class="risk-figure risk-{{item.kind}}">{{item.count}}</text><text>{{item.label}}</text>
+      <view class="risk-total">
+        <image wx:if="{{item.kind === 'expired'}}" class="risk-icon" src="/assets/ui/expired.png" aria-hidden="true" />
+        <image wx:elif="{{item.kind === 'expiry_due'}}" class="risk-icon" src="/assets/ui/expiry_due.png" aria-hidden="true" />
+        <image wx:elif="{{item.kind === 'low_stock'}}" class="risk-icon" src="/assets/ui/low_stock.png" aria-hidden="true" />
+        <image wx:else class="risk-icon" src="/assets/ui/needs_check.png" aria-hidden="true" />
+        <text class="risk-figure">{{item.count}}</text>
+      </view>
+      <text>{{item.label}}</text>
     </view>
   </view>
-  <view class="cabinet-tools">
+  <view class="result-info">
+    <text class="result-count">{{filterKind === 'archived' ? '已归档 ' + items.length : isFiltered ? items.length + ' / ' + cabinetCount : '共 ' + cabinetCount}} 种{{isFiltered ? '' : ' · ' + (sortIndex === 0 ? '到期优先' : sortLabels[sortIndex])}}</text>
     <view class="attention-summary" wx:if="{{!isFiltered && (attentionMedicineCount > 0 || attentionStocktake)}}" bindtap="onOpenAttention" aria-role="button">
-      <view class="attention-copy"><view class="attention-dot" aria-hidden="true"></view><text>{{attentionMedicineCount > 0 ? '需关注 ' + attentionMedicineCount + ' 种' : ''}}{{attentionMedicineCount > 0 && attentionStocktake ? ' · ' : ''}}{{attentionStocktake ? '盘点' : ''}}</text></view><text class="attention-link">›</text>
+      <text>{{attentionMedicineCount > 0 ? '提醒事项 ' + attentionMedicineCount + ' 种' : ''}}{{attentionMedicineCount > 0 && attentionStocktake ? ' · ' : ''}}{{attentionStocktake ? '盘点' : ''}}</text><view class="disclosure" aria-hidden="true"></view>
     </view>
     <view class="attention-retry" wx:elif="{{attentionUnavailable}}" bindtap="onOpenAttention" aria-role="button">提醒暂不可用 · 重试 ›</view>
-    <text class="result-count" wx:else>{{filterKind === 'archived' ? '已归档 ' + items.length : items.length + ' / ' + cabinetCount}} 种</text>
-    <view class="filters-toggle" bindtap="onToggleFilters" aria-role="button" aria-expanded="{{filtersVisible}}">{{filtersVisible ? '收起筛选' : '筛选排序'}} {{filtersVisible ? '⌃' : '⌄'}}</view>
-    <view class="cabinet-add" bindtap="onTapAdd" aria-role="button" aria-label="录入药品">＋ 录入</view>
   </view>
   <scroll-view class="filter-scroll" scroll-x wx:if="{{filtersVisible}}" enhanced show-scrollbar="{{false}}">
     <view class="filter-toolbar">
@@ -86,33 +91,39 @@
   </view>
 
   <block wx:for="{{itemGroups}}" wx:for-item="group" wx:key="title">
-  <view class="list-caption"><text>{{group.title}}</text><text>{{group.items.length}} 种</text></view>
+  <view class="list-caption"><text class="list-title">{{group.title}}</text><text>{{group.items.length}} 种</text></view>
   <view class="medicine-list">
   <view wx:for="{{group.items}}" wx:for-item="item" wx:key="id" id="medicine-{{item.id}}" class="medicine-card {{item.id === highlightedId ? 'highlighted' : ''}} {{item.isArchived ? 'archived' : ''}}">
-    <view class="medicine-card-head" bindtap="onTapMedicine" data-id="{{item.id}}" aria-role="button" aria-label="查看{{item.name}}详情">
+    <view class="medicine-card-head" bindtap="onTapMedicine" data-id="{{item.id}}" aria-role="button" aria-label="查看{{item.name}}详情，{{item.displayQuantity}}">
       <view class="medicine-thumb-box">
         <image wx:if="{{item.coverPhotoPath !== ''}}" class="medicine-thumb" src="{{item.coverPhotoPath}}" mode="aspectFill" />
-        <view wx:else class="medicine-thumb placeholder"><view class="pill-svg-icon"></view></view>
+        <view wx:else class="medicine-thumb placeholder {{item.attentionClass === 'expired' ? 'danger' : item.stockState === 'low' ? 'low' : item.stateClass}}" aria-hidden="true"><view class="pill-svg-icon"></view></view>
       </view>
       <view class="medicine-head-main">
         <view class="medicine-topline">
           <view class="medicine-name">{{item.name}}</view>
+          <text class="summary-primary">{{item.displayQuantity}}</text>
+          <view class="disclosure" aria-hidden="true"></view>
+        </view>
+        <view class="medicine-spec" wx:if="{{item.specification && item.specification !== '规格未记录'}}">{{item.specification}}</view>
+      </view>
+    </view>
+    <view class="medicine-body">
+      <view class="medicine-summary">
+        <view class="summary-metric" wx:if="{{item.displayPlace}}">
+          <image class="pin" aria-hidden="true" src="/assets/ui/pin.png" />
+          <text class="stock-place">{{item.displayPlace}}</text>
+        </view>
+        <view wx:if="{{item.locations.length > 1}}" class="place-toggle" catchtap="onToggleLocations" data-id="{{item.id}}" aria-role="button" aria-expanded="{{item.expanded}}">{{item.locationAction}}<view class="disclosure {{item.expanded ? 'up' : 'down'}}" aria-hidden="true"></view></view>
+      </view>
+      <view class="risk-line">
           <view class="badge badge-{{item.attentionClass}}" wx:if="{{item.attentionLabel !== ''}}">{{item.attentionLabel}}</view>
           <view class="badge badge-{{item.stateClass}}" wx:if="{{item.attentionLabel !== '待核对' && item.attentionLabel !== '临期' && item.attentionLabel !== '已过期或开封期限已到' && (item.state !== 'ok' || item.attentionLabel === '')}}">{{item.stateLabel}}</view>
           <view class="badge badge-expired" wx:if="{{!item.isArchived && item.isExhausted && item.attentionLabel !== '已用完'}}">已用完</view>
           <view class="badge badge-soon" wx:elif="{{!item.isArchived && !item.isExhausted && item.stockState === 'low' && item.attentionLabel !== '库存不足'}}">库存不足</view>
-        </view>
-        <view class="medicine-spec">{{item.specification}}</view>
+    <text class="expiry-line" wx:if="{{item.expiryDate !== ''}}">{{item.expiryPlace ? '最早截止' : '截止'}} <text class="expiry-date">{{item.expiryDate}}</text>{{item.expirySuffix}}{{item.expiryPlace ? ' · ' + item.expiryPlace : ''}}</text>
+    <text class="expiry-line" wx:else>{{item.expiryText}}</text>
       </view>
-    </view>
-    <view class="medicine-summary">
-      <view class="summary-metric" wx:if="{{item.displayPlace}}">
-        <text class="stock-place">{{item.displayPlace}}</text>
-      </view>
-      <text class="summary-primary">{{item.displayQuantity}}</text>
-      <view wx:if="{{item.locations.length > 1}}" class="place-toggle" catchtap="onToggleLocations" data-id="{{item.id}}"
-        aria-role="button" aria-expanded="{{item.expanded}}">{{item.locationAction}} {{item.expanded ? '⌃' : '⌄'}}</view>
-    </view>
     <view class="hint" wx:if="{{item.otherExpiry}}">{{item.otherExpiry}}</view>
     <view class="place-table" wx:if="{{item.expanded}}">
       <view class="place-row" wx:for="{{item.locations}}" wx:for-item="loc" wx:key="place">
@@ -120,8 +131,6 @@
         <view><view wx:for="{{loc.lines}}" wx:for-item="line" wx:key="id">{{line.text}}</view></view>
       </view>
     </view>
-    <text class="expiry-line" wx:if="{{item.expiryDate !== ''}}">{{item.expiryPlace ? '最早截止' : '截止'}} <text class="expiry-date">{{item.expiryDate}}</text>{{item.expirySuffix}}{{item.expiryPlace ? ' · ' + item.expiryPlace : ''}}</text>
-    <text class="expiry-line" wx:else>{{item.expiryText}}</text>
     <view class="tag-row" wx:if="{{item.displayTags.length > 0}}">
       <text class="medicine-tag {{tag.kind}}" wx:for="{{item.displayTags}}" wx:for-item="tag" wx:key="index">{{tag.label}}</text>
     </view>
@@ -130,6 +139,7 @@
       <text wx:if="{{item.openedText !== ''}}" class="status-pill opened">{{item.openedText}}</text>
     </view>
     <view class="stock-warning unknown" wx:if="{{item.hasUnknownQuantity && item.stateClass !== 'expired' && item.stateClass !== 'soon'}}">库存待核对</view>
+    </view>
   </view>
   </view>
   </block>

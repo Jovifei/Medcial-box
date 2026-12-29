@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme/app_theme.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_surfaces.dart';
 import '../../core/widgets/apple_screen.dart';
 import '../../data/api_client.dart';
@@ -54,7 +54,7 @@ class _TrashPageState extends State<TrashPage> {
           if (records.isEmpty) return const Center(child: Text('回收站是空的。'));
           return ListView(
             children: [
-              const AppCard(color: Color(0xFFE9F1EB), child: Text('移入回收站的记录会保留 30 天。恢复后库存会重新显示。')),
+              const AppCard(child: Text('移入回收站的记录会保留 30 天。恢复后库存会重新显示。')),
               ...records.map((item) => AppCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -104,7 +104,7 @@ class _AuditPageState extends State<AuditPage> {
                 children: [
                   Text(event['summary'] as String? ?? event['action'] as String? ?? '更新了家庭库存', style: Theme.of(context).textTheme.titleSmall),
                   const SizedBox(height: 4),
-                  Text('${event['actorDisplayName'] ?? event['actorName'] ?? '家庭成员'} · ${_date(event['createdAt'] as String?)}', style: const TextStyle(color: AppColors.muted)),
+                  Text('${event['actorDisplayName'] ?? event['actorName'] ?? '家庭成员'} · ${_date(event['createdAt'] as String?)}', style: TextStyle(color: AppSemanticColors.cabinetSecondary.resolveFrom(context))),
                   if (event['details'] != null) Text('${event['details']}'),
                 ],
               ),

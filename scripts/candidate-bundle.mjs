@@ -9,7 +9,7 @@ import {checkMiniProgramPackage} from './check-miniprogram-package.mjs';
 
 const workspace = fileURLToPath(new URL('..', import.meta.url));
 const prefix = 'apps/miniprogram/';
-const roots = new Set(['app.json', 'app.ts', 'app.wxss', 'sitemap.json', 'project.config.json']);
+const roots = new Set(['app.json', 'app.ts', 'app.wxss', 'theme.json', 'sitemap.json', 'project.config.json']);
 const production = /^(pages|services|components|assets)\//;
 const excluded = /(^|\/)(test|typings|node_modules|dist|compiled)(\/|$)|(^|\/)\.|(?:private\.config|project\.private\.config|package|tsconfig)\.json$|\.map$/;
 const extension = /\.(ts|json|wxml|wxss|png|jpe?g)$/i;

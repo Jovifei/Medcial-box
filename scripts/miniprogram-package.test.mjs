@@ -107,3 +107,22 @@ test("compiler validates the selected package before running DevTools", async (t
   assert.equal(result.status, 1);
   assert.match(result.stderr, /release API_BASE must be a credential-free public HTTPS origin/);
 });
+
+test("theme and tab icons must survive packaging for both appearances", async t => {
+  const {mini,write} = await fixture(t);
+  await write("app.json", {
+    darkmode:true, themeLocation:"theme.json", lazyCodeLoading:"requiredComponents",
+    window:{navigationBarTextStyle:"@text"},
+    tabBar:{list:[{iconPath:"@normal", selectedIconPath:"@active"}]},
+  });
+  const check = () => checkMiniProgramPackage(mini);
+  assert.deepEqual((await check()).errors, ["darkmode requires bundled theme.json"]);
+  await write("theme.json", {
+    light:{text:"black",normal:"idle.png",active:"green.png"},
+    dark:{text:"white",normal:"idle.png",active:"mint.png"},
+  });
+  for (const name of ["idle.png","green.png"]) await write(name, Buffer.alloc(32));
+  assert.deepEqual((await check()).errors, ["missing dark tab icon: @active"]);
+  await write("mint.png", Buffer.alloc(32));
+  assert.equal((await check()).ok,true);
+});

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../data/api_client.dart';
+import '../theme/app_colors.dart';
 
 typedef _ImageKey = (String, int, String, String, int, int);
 
@@ -130,6 +131,7 @@ class PrivateMedicineImage extends StatefulWidget {
     required this.width,
     required this.height,
     this.fit = BoxFit.contain,
+    this.placeholderTint = AppSemanticColors.systemBlue,
     this.onTap,
   });
 
@@ -139,6 +141,7 @@ class PrivateMedicineImage extends StatefulWidget {
   final double width;
   final double height;
   final BoxFit fit;
+  final Color placeholderTint;
   final VoidCallback? onTap;
 
   @override
@@ -231,17 +234,51 @@ class _PrivateMedicineImageState extends State<PrivateMedicineImage> {
           final failed =
               widget.photoId != null &&
               snapshot.connectionState == ConnectionState.done;
+          if (!failed) {
+            final color = widget.placeholderTint;
+            return Semantics(
+              label: '暂无图片',
+              image: true,
+              child: ColoredBox(
+                color: color.withValues(alpha: .11),
+                child: Center(
+                  child: Transform.rotate(
+                    angle: -.81,
+                    child: Container(
+                      width: 29,
+                      height: 15,
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: color, width: 1.8),
+                      ),
+                      foregroundDecoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: color, width: 1.8),
+                      ),
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: FractionallySizedBox(
+                          widthFactor: .5,
+                          heightFactor: 1,
+                          child: ColoredBox(color: color),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }
           return Material(
-            color: const Color(0xFFE9F1EB),
+            color: Theme.of(context).colorScheme.surfaceContainer,
             child: InkWell(
-              onTap: failed ? () => setState(_start) : null,
-              child: Center(
+              onTap: () => setState(_start),
+              child: const Center(
                 child: Icon(
-                  failed
-                      ? Icons.broken_image_outlined
-                      : Icons.medication_outlined,
-                  color: const Color(0xFF62756B),
-                  semanticLabel: failed ? '图片加载失败，点击重试' : '暂无图片',
+                  Icons.broken_image_outlined,
+                  semanticLabel: '图片加载失败，点击重试',
                 ),
               ),
             ),

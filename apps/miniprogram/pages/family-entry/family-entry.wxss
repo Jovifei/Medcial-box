@@ -77,7 +77,7 @@
   text-align: left;
   border: 1rpx solid var(--med-line, #dcdce1);
   border-radius: 20rpx;
-  background: #fff;
+  background: var(--med-surface, #fff);
   color: var(--med-label, #1c1c1e);
   font-size: 30rpx;
   line-height: 1.35;
@@ -88,8 +88,8 @@
 }
 
 .family-row-current {
-  border-color: #9cc7ab;
-  background: #f2f8f3;
+  border-color: var(--med-line);
+  background: var(--med-inset);
 }
 
 .family-row-main {
@@ -111,7 +111,7 @@
 }
 
 .family-arrow {
-  color: #7c8b80;
+  color: var(--med-secondary);
   font-size: 40rpx;
 }
 

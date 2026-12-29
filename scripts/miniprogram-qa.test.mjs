@@ -748,3 +748,24 @@ test('exact generated business footer guards tab home and family chooser without
   await footer.choose();assert.equal(h.uiCalls.filter(call=>['switchTab','navigateTo'].includes(call.name)).length,navCount);
   assertNoOriginals(h);
 });
+
+test('integrated UI retains local symbols and substitutes private photos in the offline sandbox', { skip: !integrationSha }, async () => {
+  const project = integrated.projectRoot;
+  const app = JSON.parse(await readFile(join(project, 'app.json'), 'utf8'));
+  if (!app.themeLocation) return; // Historic pinned fixtures predate local UI symbols.
+  const view = await readFile(join(project, 'pages/index/index.wxml'), 'utf8');
+  assert.match(view, /src="\/assets\/ui\/expired\.png"/);
+  assert.match(view, /class="medicine-thumb" src="\/qa\/synthetic\.png"/);
+  assert.doesNotMatch(view, /<image[^>]*src=["']{{/);
+  const themes = JSON.parse(await readFile(join(project, 'theme.json'), 'utf8'));
+  for (const mode of ['light', 'dark']) {
+    for (const tab of app.tabBar.list) {
+      for (const key of [tab.iconPath, tab.selectedIconPath]) {
+        const file = themes[mode][key.slice(1)];
+        assert.match(file, /^assets\/ui\/[a-z-]+\.png$/);
+        const bytes = await readFile(join(project, file));
+        assert.equal(bytes.toString('ascii', 1, 4), 'PNG');
+      }
+    }
+  }
+});

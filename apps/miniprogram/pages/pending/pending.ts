@@ -1,6 +1,6 @@
 import { api, ApiError, captureSessionIdentity, isCurrentSession } from "../../services/api";
 import { ensureLoggedIn } from "../../services/auth";
-import { inventoryChecks, riskCounts, type Risk } from "../../services/inventory";
+import { inventoryChecks, riskCounts, stocktakeProgress, type Risk } from "../../services/inventory";
 import type { PendingNotificationSummary } from "../../services/api-types";
 
 function showError(error: unknown): string {
@@ -75,14 +75,12 @@ Page({
         groups.get(item.medicineId)!.push(item.type);
       }
       const open = session.stocktake?.status === "open" ? session.stocktake : null;
-      const total = open?.items.length ?? 0;
-      const saved = open?.items.filter(item => item.result === "saved").length ?? 0;
       const counts = riskCounts([...groups].map(([id, risks]) => ({ id, risks })));
       this.setData({ items, medicineCount: groups.size, riskCounts: counts,
         ...selection(items, this.data.selectedRisk, counts),
         suggestionItems: items.filter(item => item.type === "leaflet_missing"),
-        due: items.some(item => item.type === "stocktake_due"), continuing: open !== null, total, saved,
-        progress: total ? Math.floor(saved * 100 / total) : 0,
+        due: items.some(item => item.type === "stocktake_due"), continuing: open !== null,
+        ...stocktakeProgress(open?.items),
         lastUpdated: localTimestamp(new Date()) });
     } catch (error) {
       if (!acceptFailure(error)) return;

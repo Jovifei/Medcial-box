@@ -122,14 +122,17 @@ Future<void> _mountCabinet(
 }
 
 void main() {
-  testWidgets('常规字号的录入按钮独占底栏，不拦截库存行的点击', (tester) async {
+  testWidgets('常规字号的录入按钮位于标题栏，不拦截库存行的点击', (tester) async {
     final api = _cabinetApi();
     addTearDown(api.close);
     await _mountCabinet(tester, api, width: 384);
 
     final list = tester.getRect(find.byType(ListView).first);
-    final entry = tester.getRect(find.byType(FloatingActionButton));
-    expect(list.bottom, lessThanOrEqualTo(entry.top));
+    final entry = tester.getRect(find.byKey(const Key('cabinet-add')));
+    expect(entry.bottom, lessThanOrEqualTo(list.top));
+    expect(entry.height, greaterThanOrEqualTo(48));
+    expect(entry.width, greaterThanOrEqualTo(48));
+    expect(find.text('药箱'), findsOneWidget);
     expect(find.text('录入').hitTestable(), findsOneWidget);
   });
 
@@ -176,6 +179,8 @@ void main() {
     await _mountCabinet(tester, api);
     expect(find.text('其他库存'), findsNothing);
     expect(find.text('2 项'), findsOneWidget);
+    expect(find.textContaining('卧室 / 客厅'), findsOneWidget);
+    expect(find.text('最早 2026-01-01 · 卧室'), findsOneWidget);
     void checkSmallText(Color text, Color background) {
       final foreground = Color.alphaBlend(text, background).computeLuminance();
       final surface = background.computeLuminance();
@@ -332,10 +337,8 @@ void main() {
     addTearDown(api.close);
     await _mountCabinet(tester, api, width: 320, scale: 2);
     expect(
-      tester.getBottomRight(find.byType(ListView).first).dy,
-      lessThanOrEqualTo(
-        tester.getTopLeft(find.byType(FloatingActionButton)).dy,
-      ),
+      tester.getBottomRight(find.byKey(const Key('cabinet-add'))).dy,
+      lessThanOrEqualTo(tester.getTopLeft(find.byType(ListView).first).dy),
     );
 
     await tester.enterText(find.byType(CupertinoSearchTextField), '客厅');

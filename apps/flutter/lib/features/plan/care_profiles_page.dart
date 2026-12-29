@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/theme/app_theme.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_surfaces.dart';
 import '../../core/widgets/apple_screen.dart';
 import '../../data/api_auth_repository.dart';
@@ -102,9 +102,9 @@ class _CareProfilesPageState extends State<CareProfilesPage> {
     }
   }
 
-  void _toast(String message) => ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text(message)));
+  void _toast(String message) =>
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -121,14 +121,13 @@ class _CareProfilesPageState extends State<CareProfilesPage> {
             children: [
               if (_failure != null && _profiles.isEmpty)
                 AppCard(
-                  color: const Color(0xFFFFF2ED),
+                  color: AppSemanticColors.dangerLabel
+                      .resolveFrom(context)
+                      .withValues(alpha: .08),
                   child: Text(friendlyApiError(_failure!)),
                 ),
               AppCard(
-                color: AppColors.mist,
-                child: const Text(
-                  '照护对象是“被照顾的人”的档案。权限决定哪位家庭成员可以查看或管理其计划与服药记录。',
-                ),
+                child: const Text('照护对象是“被照顾的人”的档案。权限决定哪位家庭成员可以查看或管理其计划与服药记录。'),
               ),
               const SizedBox(height: 12),
               ..._profiles.map(_profileCard),
@@ -161,20 +160,20 @@ class _CareProfilesPageState extends State<CareProfilesPage> {
           profile.isSelf
               ? Icons.person_rounded
               : Icons.medical_information_outlined,
-          color: AppColors.leaf,
+          color: profile.isSelf
+              ? AppSemanticColors.systemBlue
+              : AppSemanticColors.systemPink,
         ),
         title: Text(
           profile.displayName,
           style: Theme.of(context).textTheme.titleSmall,
         ),
         subtitle: Text(
-          profile.isSelf
-              ? '本人档案'
-              : (profile.isPrivate ? '仅你可见' : '家庭共享'),
+          profile.isSelf ? '本人档案' : (profile.isPrivate ? '仅你可见' : '家庭共享'),
         ),
-        trailing: const Icon(
+        trailing: Icon(
           Icons.chevron_right_rounded,
-          color: AppColors.muted,
+          color: AppSemanticColors.cabinetSecondary.resolveFrom(context),
         ),
         onTap: () => context.push('/care-profiles/${profile.id}/permissions'),
       ),

@@ -1,6 +1,7 @@
 import { api, ApiError, captureSessionIdentity, isCurrentSession } from "../../services/api";
 import { ensureLoggedIn } from "../../services/auth";
 import { parseQuantityByUnit } from "../../services/input-validation";
+import { stocktakeProgress } from "../../services/inventory";
 import { quantityUnitShort } from "../../services/quantity-units";
 import type { QuantityUnit, StocktakeItemInput, StocktakeSession } from "../../services/api-types";
 
@@ -24,6 +25,9 @@ interface StocktakeViewItem {
 interface StocktakePageData {
   stocktake: StocktakeSession | null;
   items: StocktakeViewItem[];
+  saved: number;
+  total: number;
+  progress: number;
   loading: boolean;
   submitting: boolean;
   errorMessage: string;
@@ -35,6 +39,7 @@ Page({
   data: {
     stocktake: null as StocktakeSession | null,
     items: [] as StocktakeViewItem[],
+    ...stocktakeProgress(),
     loading: true,
     submitting: false,
     errorMessage: "",
@@ -54,7 +59,7 @@ Page({
     const shown = this.displayedIdentity;
     if (shown === null || shown.generation !== identity.generation || shown.token !== identity.token) {
       this.displayedIdentity = identity;
-      this.setData({ stocktake: null, items: [], submitting: false, errorMessage: "" });
+      this.setData({ stocktake: null, items: [], ...stocktakeProgress(), submitting: false, errorMessage: "" });
     }
     const current = (): boolean => seq === this.requestSeq && isCurrentSession(identity);
     this.setData({ loading: true, errorMessage: "" });
@@ -106,12 +111,12 @@ Page({
     } catch (error) {
       if (!acceptFailure(error)) return;
       if (error instanceof ApiError && (error.statusCode === 401 || error.code === "UNAUTHENTICATED")) {
-        this.setData({ stocktake: null, items: [], submitting: false, loading: false });
+        this.setData({ stocktake: null, items: [], ...stocktakeProgress(), submitting: false, loading: false });
         wx.reLaunch({ url: "/pages/login/login" });
         return;
       }
       if (error instanceof ApiError && (error.code === "SESSION_SCOPE_CHANGED" || error.code === "FAMILY_NOT_FOUND")) {
-        this.setData({ stocktake: null, items: [], submitting: false, loading: false });
+        this.setData({ stocktake: null, items: [], ...stocktakeProgress(), submitting: false, loading: false });
         wx.reLaunch({ url: "/pages/family-entry/family-entry" });
         return;
       }
@@ -154,7 +159,7 @@ Page({
           adjustedQuantity: previous.get(item.batchId)!.adjustedQuantity,
         } : {}),
     })) ?? [];
-    this.setData({ stocktake, items });
+    this.setData({ stocktake, items, ...stocktakeProgress(items) });
   },
 
   async onStart(): Promise<void> {

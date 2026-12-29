@@ -76,6 +76,8 @@ void main() {
       // 筛选已收进导航栏按钮 + iOS 弹层（不再平铺胶囊）。
       await tester.tap(find.byTooltip('筛选与排序'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('已归档药品'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('已归档药品'));
       await tester.pumpAndSettle();
       expect(find.text('已归档药品'), findsOneWidget);

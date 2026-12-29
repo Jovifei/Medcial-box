@@ -209,6 +209,9 @@ const reviewedSourceTrees = new Set([
   'c0a39c41f351a9d95c1359d85725236468f2bcce',
   // MEDBOX-20261228-07：关注页筛选数量与本地时间显示，不增加接口或事件。
   'eedba50333592f181564731910afa4986a0f38fe',
+  // MEDBOX-20261229-01: local symbols, adaptive layout and saved stocktake count.
+  // 50 TS modules and 29 templates reviewed. No new platform or data capabilities.
+  '85ccbe931c4084e309cfe3a7bd846b29c06b1a0b',
 ]);
 const reviewedComponents = new Map([
   ['business-nav', 'components/business-nav/business-nav'],
@@ -382,7 +385,10 @@ export async function prepareQa({
       assertReviewedViewTags(text, name);
       text = text.replace(/open-type=["']share["']/g, 'disabled="true"');
       if (/<(?:web-view|camera|video|audio|live-player|live-pusher|map|ad|wxs|import|include)\b|open-type\s*=|https?:|wss?:/i.test(text)) throw new Error('Unreviewed view-layer capability: ' + name);
-      text = text.replace(/(<image\b[^>]*\bsrc=)(["'])(.*?)\2/g, '$1"/qa/synthetic.png"');
+      // Only literal UI symbols from the reviewed tree survive. All data-bound photos stay synthetic.
+      text = text.replace(/(<image\b[^>]*\bsrc=)(["'])(.*?)\2/g, (tag, prefix, _, src) =>
+        /^\/assets\/ui\/[a-zA-Z_-]+\.png$/.test(src) && originals.has(src.slice(1))
+          ? tag : prefix + '"/qa/synthetic.png"');
       generated.set(name, '<view class="qa-only-banner">QA 合成内存沙盒 · 不上传/不发布 · 重编译即清空</view>\n' + text);
     } else if (name.endsWith('.wxss')) {
       if (/url\s*\(/i.test(bytes.toString())) throw new Error('Unreviewed style resource URL: ' + name);
@@ -411,7 +417,7 @@ export async function prepareQa({
     wxInventory: [...new Set(inventory.flatMap(item => item.wx))].sort(),
     fsInventory: [...new Set(inventory.flatMap(item => item.fs))].sort(),
     transport: 'in-process synthetic dispatch; ZERO native network',
-    viewTransforms: ['Every image src uses bundled qa/synthetic.png (synthetic rendering only)',
+    viewTransforms: ['Bundled static UI symbols only; all other images use qa/synthetic.png',
       'Share buttons disabled; Page share handlers removed and share menu hidden', 'Persistent red QA banner on every page'],
   };
   generated.set('project.config.json', JSON.stringify(project, null, 2) + '\n');

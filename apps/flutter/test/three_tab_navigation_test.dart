@@ -153,7 +153,7 @@ void main() {
     expect(bar.items.map((i) => i.label), ['药箱', '关注', '我的']);
     expect(bar.currentIndex, 0);
     expect(find.text('录入第一种药'), findsNothing);
-    expect(find.widgetWithText(FloatingActionButton, '录入'), findsOneWidget);
+    expect(find.byKey(const Key('cabinet-add')), findsOneWidget);
   });
 
   testWidgets('old my link selects the third destination', (tester) async {
@@ -179,7 +179,13 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('待处理事项'), findsNothing);
-      expect(find.widgetWithText(TextButton, '测试家庭'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('cabinet-family')),
+          matching: find.text('测试家庭'),
+        ),
+        findsOneWidget,
+      );
     },
   );
 
@@ -348,7 +354,7 @@ void main() {
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await _mount(tester, '/home');
-    expect(find.widgetWithText(FloatingActionButton, '录入'), findsOneWidget);
+    expect(find.byKey(const Key('cabinet-add')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
