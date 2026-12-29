@@ -220,6 +220,8 @@ const reviewedSourceTrees = new Set([
   '3ac1caf81920809eaf5ac1983073bb94ffeb3083',
   // MEDBOX-20261229-06: compact quantity editor above the keyboard, same actions and API.
   'bd8c54b20b60ae76711d1647c6743b62d7f0136b',
+  // MEDBOX-20261229-07: separate session, network and server errors on login.
+  'c1b4e3b6fb32ecf0db81fb754f679e3c25328988',
 ]);
 const reviewedComponents = new Map([
   ['business-nav', 'components/business-nav/business-nav'],

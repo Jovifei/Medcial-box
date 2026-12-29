@@ -6,6 +6,16 @@ interface LoginPageData {
   errorMessage: string;
 }
 
+function loginFailure(error: unknown, phase: "restore" | "login"): string {
+  if (error instanceof ApiError) {
+    if (error.statusCode === 401 && phase === "restore") return "登录已过期，请重新登录。";
+    if (error.statusCode >= 500) return "药箱服务暂不可用，请稍后再试。";
+    if (error.statusCode === 429) return "操作频繁，请稍后再试。";
+    if (error.code === "NETWORK_ERROR") return "连接失败，请检查网络后重试。";
+  }
+  return phase === "restore" ? "未能恢复登录，请重新登录。" : "微信登录未完成，请重试。";
+}
+
 function decode(value: string | undefined): string {
   if (typeof value !== "string" || value === "") return "";
   try {
@@ -44,8 +54,8 @@ Page({
       if (epoch !== this.authEpoch) return;
       const target = this.invitationCode ? `/pages/invite/invite?code=${encodeURIComponent(this.invitationCode)}` : this.redirectPath.startsWith("/pages/") ? this.redirectPath : me.family ? "/pages/index/index" : "/pages/family-entry/family-entry";
       wx.reLaunch({ url: target });
-    } catch {
-      if (epoch === this.authEpoch) this.setData({ errorMessage: "未能恢复登录；请检查网络后重试微信登录。" });
+    } catch (error) {
+      if (epoch === this.authEpoch) this.setData({ errorMessage: loginFailure(error, "restore") });
     }
   },
   async onLogin(): Promise<void> {
@@ -63,8 +73,7 @@ Page({
       wx.reLaunch({ url: withCode });
     } catch (error) {
       if (epoch !== this.authEpoch) return;
-      const message = error instanceof ApiError && error.statusCode !== 401 ? error.message : "登录没有完成，请检查网络后重新点击微信登录；仍失败可稍后重试。";
-      this.setData({ errorMessage: message });
+      this.setData({ errorMessage: loginFailure(error, "login") });
     } finally {
       if (epoch === this.authEpoch) this.setData({ submitting: false });
     }

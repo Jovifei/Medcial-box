@@ -9,6 +9,14 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
+class ApiError extends Error {
+  constructor(code, statusCode) {
+    super("synthetic server detail");
+    this.code = code;
+    this.statusCode = statusCode;
+  }
+}
+
 function fixture() {
   const restore = deferred();
   const login = deferred();
@@ -17,7 +25,7 @@ function fixture() {
     modules: {
       "../../services/api": {
         api: { getAuthMe: async () => ({ family: null }) },
-        ApiError: class ApiError extends Error {},
+        ApiError,
         readToken: () => "old-token",
       },
       "../../services/auth": {
@@ -53,4 +61,44 @@ test("stale restore success cannot redirect away after a newer login succeeded",
   f.restore.resolve("old-token");
   await settle();
   assert.deepEqual(f.routes, ["/pages/index/index"]);
+});
+for (const [code, status, message] of [
+  ["UNAUTHENTICATED", 401, "登录已过期，请重新登录。"],
+  ["RATE_LIMITED", 429, "操作频繁，请稍后再试。"],
+  ["REQUEST_FAILED", 502, "药箱服务暂不可用，请稍后再试。"],
+  ["NETWORK_ERROR", 0, "连接失败，请检查网络后重试。"],
+]) {
+  test(`session restore distinguishes ${code} without starting a new login`, async () => {
+    const f = fixture();
+    f.page.onLoad({});
+    f.restore.reject(new ApiError(code, status));
+    await settle();
+    assert.equal(f.page.data.errorMessage, message);
+    assert.deepEqual(f.routes, []);
+    assert.equal(f.page.data.submitting, false);
+    const retry = f.page.onLogin();
+    assert.equal(f.page.data.errorMessage, "");
+    f.login.resolve({ hasFamily: true });
+    await retry;
+    assert.deepEqual(f.routes, ["/pages/index/index"]);
+  });
+}
+
+test("an interactive sign-in failure is not shown as an expired previous session", async () => {
+  const f = fixture();
+  const login = f.page.onLogin();
+  f.login.reject(new ApiError("UNAUTHORIZED", 401));
+  await login;
+  assert.equal(f.page.data.errorMessage, "微信登录未完成，请重试。");
+  assert.equal(f.page.data.submitting, false);
+  assert.deepEqual(f.routes, []);
+});
+
+test("a service outage during interactive sign-in does not expose the server response", async () => {
+  const f = fixture();
+  const login = f.page.onLogin();
+  f.login.reject(new ApiError("REQUEST_FAILED", 503));
+  await login;
+  assert.equal(f.page.data.errorMessage, "药箱服务暂不可用，请稍后再试。");
+  assert.deepEqual(f.routes, []);
 });
