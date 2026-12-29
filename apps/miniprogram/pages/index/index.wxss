@@ -63,11 +63,12 @@
 .pill-svg-icon { width: 29px; height: 14px; transform: rotate(-45deg); border: 2px solid currentColor; background: var(--med-surface); border-radius: 16px; overflow: hidden; box-sizing: border-box; }
 .pill-svg-icon::after { content: ""; display: block; margin-left: 50%; height: 100%; background: currentColor; }
 .medicine-head-main { min-width: 0; flex: 1; }
-.medicine-topline { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 8px; font-size: 16px; line-height: 1.35; font-weight: 650; padding-right: 3px; }
+.medicine-topline { position: relative; display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 8px; font-size: 16px; line-height: 1.35; font-weight: 650; padding-right: 19px; }
 .medicine-name { flex: 1 1 6em; min-width: 0; overflow-wrap: anywhere; }
 .summary-primary { margin-left: auto; font-variant-numeric: tabular-nums; }
-.separate-quantity .summary-primary { order: 2; flex-basis: 100%; margin-left: 0; font-size: 15px; }
-.medicine-topline .disclosure { align-self: center; color: var(--med-chevron); }
+/* 药名和数量共用右边线。预留 8px 间距、8px 箭头和 3px 外边距，避免大字时箭头另起一行。 */
+.separate-quantity .summary-primary { order: 2; flex-basis: 100%; text-align: right; margin-left: 0; font-size: 15px; }
+.medicine-topline .disclosure { position: absolute; right: 3px; top: calc(.675em - 4px); box-sizing: border-box; width: 8px; height: 8px; color: var(--med-chevron); }
 .medicine-spec { margin-top: 3px; font-size: 13px; color: var(--med-secondary); overflow-wrap: anywhere; }
 .medicine-body { margin-left: 56px; }
 .medicine-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 6px; align-items: center; }

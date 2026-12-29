@@ -224,6 +224,8 @@ const reviewedSourceTrees = new Set([
   'c1b4e3b6fb32ecf0db81fb754f679e3c25328988',
   // MEDBOX-20261229-09: native search edits, explicit reset and loopback sign-in guidance only.
   '1cbe7eee0163d6b8662af119b21c90ce4f719286',
+  // MEDBOX-20261229-10: align long quantities and the disclosure at narrow widths, styles and tests only.
+  '9d11f1e61669e388feae1eebeb8b09e1e0416645',
 ]);
 const reviewedComponents = new Map([
   ['business-nav', 'components/business-nav/business-nav'],

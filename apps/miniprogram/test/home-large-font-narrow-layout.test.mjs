@@ -75,3 +75,16 @@ test("home keeps complex quantities below the name and directs empty inventory t
   assert.match(read("pages/medicine-detail/medicine-detail.wxml"), /name\.length > 9 \? 'med-name-long'/);
   assert.doesNotMatch(read("pages/medicine-detail/medicine-detail.wxss").match(/\.med-name(?:-long)?\s*\{[^}]*}/g).join(""), /ellipsis|line-clamp/);
 });
+
+test("wrapped stock quantities share the short value edge before the disclosure", () => {
+  const css = read("pages/index/index.wxss");
+  const wrapped = css.match(/\.separate-quantity \.summary-primary\s*\{([^}]+)\}/)?.[1] ?? "";
+  assert.match(wrapped, /text-align:\s*right/);
+  const row = css.match(/\.medicine-topline\s*\{([^}]+)\}/)?.[1] ?? "";
+  const arrow = css.match(/\.medicine-topline \.disclosure\s*\{([^}]+)\}/)?.[1] ?? "";
+  assert.match(row, /position:\s*relative/);
+  assert.match(arrow, /position:\s*absolute/);
+  assert.match(arrow, /top:\s*calc\(\.675em - 4px\)/);
+  const px = (rule, property) => Number(rule.match(new RegExp(property + ":\\s*(\\d+)px"))?.[1]);
+  assert.equal(px(row, "padding-right") - px(arrow, "right") - px(arrow, "width"), 8);
+});

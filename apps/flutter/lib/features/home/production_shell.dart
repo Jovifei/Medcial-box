@@ -1294,8 +1294,14 @@ class _MedicineRowState extends State<_MedicineRow> {
         ? '最早 $earliest · $label'
         : '最早 ${earliest ?? "待补充"}';
     final wide = scale <= 21 && quantityLabel.length <= 7;
+    const arrowSize = 14.0;
+    const arrowGap = 5.0;
+    final lineHeight =
+        MediaQuery.textScalerOf(context).scale(AppType.headline.fontSize!) *
+        AppType.headline.height!;
     final value = Text(
       quantityLabel,
+      textAlign: TextAlign.end,
       style: AppType.headline.copyWith(color: primary),
     );
     final action = CupertinoButton(
@@ -1390,19 +1396,28 @@ class _MedicineRowState extends State<_MedicineRow> {
                                     const SizedBox(width: 8),
                                     value,
                                   ],
-                                  const SizedBox(width: 5),
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 4),
+                                  const SizedBox(width: arrowGap),
+                                  SizedBox(
+                                    height: lineHeight,
                                     child: Icon(
                                       CupertinoIcons.chevron_forward,
-                                      size: 14,
+                                      size: arrowSize,
                                       color: CupertinoColors.tertiaryLabel
                                           .resolveFrom(context),
                                     ),
                                   ),
                                 ],
                               ),
-                              if (!wide) value,
+                              if (!wide)
+                                Padding(
+                                  padding: const EdgeInsetsDirectional.only(
+                                    end: arrowGap + arrowSize,
+                                  ),
+                                  child: Align(
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: value,
+                                  ),
+                                ),
                               if (medicine.specification?.trim().isNotEmpty ??
                                   false)
                                 Padding(
