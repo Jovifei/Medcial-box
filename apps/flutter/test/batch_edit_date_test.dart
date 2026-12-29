@@ -160,6 +160,27 @@ void main() {
     expect(jsonDecode(write.body)['expiry'], {'value': '2027-12-31', 'precision': 'day'});
   });
 
+  testWidgets('批次有效期滚轮按标注精度显示，按月不出现日期列', (tester) async {
+    final requests = await open(tester);
+    await tap(tester, '修改库存批次');
+    await tap(tester, '精确到月');
+    await tap(tester, '2027年12月');
+    final picker = find.byType(CupertinoDatePicker);
+    expect(
+      tester.widget<CupertinoDatePicker>(picker).mode,
+      CupertinoDatePickerMode.monthYear,
+    );
+    await tap(tester, '取消');
+    await tap(tester, '精确到日');
+    await tap(tester, '2027年12月31日');
+    expect(
+      tester.widget<CupertinoDatePicker>(picker).mode,
+      CupertinoDatePickerMode.date,
+    );
+    await tap(tester, '取消');
+    expect(requests.where((r) => r.method == 'PUT'), isEmpty);
+  });
+
   testWidgets('月份变动后切到日不补一号，改回月份保留已选月', (tester) async {
     final requests = await open(tester);
     await tap(tester, '修改库存批次');
